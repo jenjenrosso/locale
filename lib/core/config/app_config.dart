@@ -5,12 +5,12 @@ abstract final class AppConfig {
 
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: '',
+    defaultValue: 'https://ixvulaiiyngavbznvhzi.supabase.co',
   );
 
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: '',
+    defaultValue: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml4dnVsYWlpeW5nYXZiem52aHppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1ODUyMjQsImV4cCI6MjExMjE2MTIyNH0.dZfRpbl9qbgAQ_jSDmHl20fsbqQIXJAVl2usuaOH27E',
   );
 
   static const String googleWebClientId = String.fromEnvironment(
