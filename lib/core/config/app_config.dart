@@ -1,0 +1,51 @@
+/// Uygulama ortam değişkenlerini `--dart-define-from-file=env.json`
+/// üzerinden okur. Gizli anahtarlar kaynak kodda tutulmaz.
+abstract final class AppConfig {
+  static const String appName = 'Locale';
+
+  static const String supabaseUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: '',
+  );
+
+  static const String supabaseAnonKey = String.fromEnvironment(
+    'SUPABASE_ANON_KEY',
+    defaultValue: '',
+  );
+
+  static const String googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  static const String appStoreUrl = String.fromEnvironment(
+    'APP_STORE_URL',
+    defaultValue:
+        'https://play.google.com/store/apps/details?id=com.jenjenrosso.locale',
+  );
+
+  static const String privacyPolicyUrl = String.fromEnvironment(
+    'PRIVACY_POLICY_URL',
+    defaultValue: 'https://jenjenrosso.github.io/locale/privacy_policy',
+  );
+
+  static const String kvkkUrl = String.fromEnvironment(
+    'KVKK_URL',
+    defaultValue: 'https://jenjenrosso.github.io/locale/kvkk',
+  );
+
+  static const String termsUrl = String.fromEnvironment(
+    'TERMS_URL',
+    defaultValue: 'https://jenjenrosso.github.io/locale/terms',
+  );
+
+  static const String accountDeleteUrl = String.fromEnvironment(
+    'ACCOUNT_DELETE_URL',
+    defaultValue: 'https://jenjenrosso.github.io/locale/account_delete',
+  );
+
+  static bool get isSupabaseConfigured =>
+      supabaseUrl.isNotEmpty &&
+      supabaseAnonKey.isNotEmpty &&
+      !supabaseUrl.contains('your-project-ref');
+}

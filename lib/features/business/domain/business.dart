@@ -1,0 +1,40 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../../../core/constants/business_categories.dart';
+
+part 'business.freezed.dart';
+part 'business.g.dart';
+
+@freezed
+abstract class Business with _$Business {
+  const Business._();
+
+  const factory Business({
+    required String id,
+    String? ownerUserId,
+    required String cityId,
+    required String district,
+    required String name,
+    @Default('') String description,
+    required String category,
+    String? logoUrl,
+    required String phone,
+    String? whatsappPhone,
+    String? mapsUrl,
+    String? instagramHandle,
+    String? address,
+    @Default('pending') String verificationStatus,
+    String? rejectionReason,
+    DateTime? approvedAt,
+    required DateTime createdAt,
+  }) = _Business;
+
+  factory Business.fromJson(Map<String, dynamic> json) =>
+      _$BusinessFromJson(json);
+
+  BusinessCategory get categoryEnum => BusinessCategory.fromValue(category);
+
+  bool get isApproved => verificationStatus == 'approved';
+  bool get isPending => verificationStatus == 'pending';
+  bool get isRejected => verificationStatus == 'rejected';
+}
