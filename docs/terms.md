@@ -14,3 +14,6 @@ Aşağıdaki içerikleri yayınlamak yasaktır ve tespit edildiğinde ilan kald�
 
 ## 3. Moderasyon ve Şikayet
 Kullanıcılar her ilanı detay ekranındaki **Şikayet Et** seçeneğiyle bildirebilir. Yönetici ekibi şikayetleri inceleyerek kural ihlali yapan ilanları yayından kaldırır.
+
+## 4. İletişim
+Sorularınız ve bildirimleriniz için: [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com)
