@@ -27,4 +27,4 @@ Verileriniz reklam ağlarına satılmaz veya üçüncü taraflarla ticari amaçl
 Hesabınızı ve ilişkili tüm verilerinizi istediğiniz zaman uygulama içindeki **Profil → Hesabımı Sil** adımından anında ve kalıcı olarak silebilirsiniz. Uygulamaya erişiminiz yoksa [Hesap Silme Talebi](account_delete.md) sayfasındaki adımları izleyebilirsiniz.
 
 ## 5. İletişim
-Gizlilik sorularınız için: [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com)
+Gizlilik sorularınız için: [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com) veya [mehmetsaitkaraoglu@gmail.com](mailto:mehmetsaitkaraoglu@gmail.com)

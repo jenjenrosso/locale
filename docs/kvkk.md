@@ -13,4 +13,4 @@ Kişisel verileriniz; üyelik sözleşmesinin kurulması ve ifası, kurumsal hes
 Veriler, bulut barındırma ve bildirim altyapısı kapsamında Supabase ve Google Firebase hizmet sağlayıcılarında işlenebilir.
 
 ## 4. KVKK m.11 Kapsamındaki Haklarınız
-Verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini talep etme haklarına sahipsiniz. Hesabınızı ve tüm verilerinizi doğrudan uygulama içinden **Profil → Hesabımı Sil** düğmesiyle silebilir veya [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com) adresine başvurabilirsiniz.
+Verilerinizin işlenip işlenmediğini öğrenme, düzeltilmesini veya silinmesini talep etme haklarına sahipsiniz. Hesabınızı ve tüm verilerinizi doğrudan uygulama içinden **Profil → Hesabımı Sil** düğmesiyle silebilir veya [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com) ya da [mehmetsaitkaraoglu@gmail.com](mailto:mehmetsaitkaraoglu@gmail.com) adreslerine başvurabilirsiniz.

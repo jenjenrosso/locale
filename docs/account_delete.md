@@ -8,4 +8,4 @@
 Bu işlemle birlikte profiliniz, kaydettiğiniz ilanlar ve varsa kurumsal hesabınız ile tüm ilanlarınız **anında ve kalıcı olarak** silinir.
 
 ## Uygulamaya Erişiminiz Yoksa
-Kayıtlı e-posta adresinizden [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com) adresine **"Hesap Silme Talebi"** konusuyla e-posta gönderebilirsiniz. Talebiniz en geç 7 iş günü içinde sonuçlandırılır.
+Kayıtlı e-posta adresinizden [mskaraoglu@wensyslab.com](mailto:mskaraoglu@wensyslab.com) veya [mehmetsaitkaraoglu@gmail.com](mailto:mehmetsaitkaraoglu@gmail.com) adresine **"Hesap Silme Talebi"** konusuyla e-posta gönderebilirsiniz. Talebiniz en geç 7 iş günü içinde sonuçlandırılır.
