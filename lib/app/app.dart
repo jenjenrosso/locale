@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/config/app_config.dart';
 import '../core/constants/app_strings.dart';
 import '../core/notifications/notification_service.dart';
+import '../core/widgets/brand_splash_overlay.dart';
 import '../core/widgets/setup_required_screen.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -60,6 +61,9 @@ class _LocaleAppState extends ConsumerState<LocaleApp> {
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        return BrandSplashOverlay(child: child ?? const SizedBox.shrink());
+      },
     );
   }
 }

@@ -54,6 +54,31 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
         titleSpacing: 16,
         title: Row(
           children: [
+            // Sol üstte marka logosu (Letgo / modern mobil standart düzeni)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipOval(
+                  child: Image.asset(
+                    'assets/icon/locale_logo.png',
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  AppStrings.appName.toLowerCase(),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ],
+            ),
+            const Spacer(),
+            // Şehir seçici hap buton
             InkWell(
               onTap: () => context.push('/select-city?allowBack=1'),
               borderRadius: BorderRadius.circular(24),
@@ -63,23 +88,26 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.8),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: const Color(0xFFDCD2C8),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.place_rounded,
-                      size: 18,
+                      size: 17,
                       color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       cityLabel,
-                      style: theme.textTheme.titleSmall?.copyWith(
+                      style: theme.textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.primary,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(width: 2),
@@ -91,29 +119,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                   ],
                 ),
               ),
-            ),
-            const Spacer(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipOval(
-                  child: Image.asset(
-                    'assets/icon/locale_logo.png',
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  AppStrings.appName.toLowerCase(),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.primary,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ],
             ),
           ],
         ),
