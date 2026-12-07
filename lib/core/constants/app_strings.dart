@@ -7,6 +7,8 @@ abstract final class AppStrings {
 
   // Navigasyon
   static const String navDiscover = 'Keşfet';
+  static const String navSaved = 'Kaydedilenler';
+  static const String navBusiness = 'İşletme';
   static const String navProfile = 'Profil';
 
   // Şehir seçimi

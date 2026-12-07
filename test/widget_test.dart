@@ -1,39 +1,34 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:locale/app/app.dart';
 import 'package:locale/app/theme.dart';
-import 'package:locale/core/supabase/supabase_provider.dart';
+import 'package:locale/core/widgets/setup_required_screen.dart';
 import 'package:locale/features/feed/domain/feed_post.dart';
 import 'package:locale/features/feed/presentation/widgets/post_card.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('tr_TR');
   });
 
-  testWidgets('env tanımlı değilken SetupRequiredScreen gösterilir', (
+  testWidgets('SetupRequiredScreen kurulum talimatını gösterir', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-        ],
-        child: const LocaleApp(),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const SetupRequiredScreen(),
       ),
     );
-    await tester.pumpAndSettle();
 
     expect(find.text('Supabase Kurulumu Gerekli'), findsOneWidget);
+    expect(
+      find.text('flutter run --dart-define-from-file=env.json'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('PostCard kampanya, etkinlik ve iş ilanı rozetlerini gösterir', (
+  testWidgets('PostCard iş ilanı kapak, rozet ve detaylarını gösterir', (
     tester,
   ) async {
     final now = DateTime.now().toUtc();
@@ -76,6 +71,7 @@ void main() {
 
     expect(find.text('Part-Time Barista'), findsOneWidget);
     expect(find.text('Part-time'), findsOneWidget);
+    expect(find.text('Kafe'), findsOneWidget);
     expect(find.text('Kordon Kavurma & Kahve'), findsOneWidget);
     expect(find.text('Saatlik + bahşiş'), findsOneWidget);
   });

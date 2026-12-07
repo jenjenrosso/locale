@@ -8,6 +8,7 @@ import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/loading_skeleton.dart';
+import '../../../core/widgets/responsive_center.dart';
 import '../../cities/presentation/cities_providers.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
@@ -62,7 +63,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.65),
+                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
@@ -92,13 +93,27 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
               ),
             ),
             const Spacer(),
-            Text(
-              AppStrings.appName,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: theme.colorScheme.onSurfaceVariant,
-                letterSpacing: 0.2,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipOval(
+                  child: Image.asset(
+                    'assets/icon/locale_logo.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  AppStrings.appName.toLowerCase(),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -154,11 +169,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
           ),
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          for (final type in PostType.values) _FeedTabBody(postType: type),
-        ],
+      body: ResponsiveCenter(
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            for (final type in PostType.values) _FeedTabBody(postType: type),
+          ],
+        ),
       ),
     );
   }

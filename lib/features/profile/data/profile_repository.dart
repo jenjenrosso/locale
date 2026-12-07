@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -47,6 +48,9 @@ class ProfileRepository {
       email: email.trim(),
       password: password,
       data: {'full_name': fullName.trim()},
+      emailRedirectTo: kIsWeb
+          ? 'https://jenjenrosso.github.io/locale/'
+          : 'io.locale.app://login-callback',
     );
   }
 

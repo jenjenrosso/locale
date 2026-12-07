@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
+import '../../../core/widgets/responsive_center.dart';
 import '../domain/city.dart';
 import 'cities_providers.dart';
 
@@ -29,64 +30,62 @@ class CitySelectionScreen extends ConsumerWidget {
           error: (error, _) => ErrorStateView(
             onRetry: () => ref.invalidate(citiesListProvider),
           ),
-          data: (cities) => CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(16),
+          data: (cities) => ResponsiveCenter(
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: Image.asset(
+                            'assets/icon/locale_logo.png',
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.location_city_rounded,
-                          size: 30,
-                          color: theme.colorScheme.primary,
+                        const SizedBox(height: 18),
+                        Text(
+                          AppStrings.selectCityTitle,
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        AppStrings.selectCityTitle,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
+                        const SizedBox(height: 8),
+                        Text(
+                          AppStrings.selectCitySubtitle,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            height: 1.45,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        AppStrings.selectCitySubtitle,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-                sliver: SliverList.separated(
-                  itemCount: cities.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final city = cities[index];
-                    final isSelected = city.id == selectedCityId;
-                    return _CityCard(
-                      city: city,
-                      isSelected: isSelected,
-                      onTap: () => _onCityTap(context, ref, city),
-                    );
-                  },
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                  sliver: SliverList.separated(
+                    itemCount: cities.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final city = cities[index];
+                      final isSelected = city.id == selectedCityId;
+                      return _CityCard(
+                        city: city,
+                        isSelected: isSelected,
+                        onTap: () => _onCityTap(context, ref, city),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

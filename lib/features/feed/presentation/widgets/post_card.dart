@@ -30,6 +30,7 @@ class PostCard extends StatelessWidget {
     final remaining = DateFormatters.formatRemaining(post.expiresAt);
     final isUrgent =
         post.expiresAt.toUtc().difference(DateTime.now().toUtc()).inHours < 48;
+    final hasImage = post.imageUrl != null && post.imageUrl!.isNotEmpty;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -38,39 +39,29 @@ class PostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (post.imageUrl != null && post.imageUrl!.isNotEmpty)
+            if (hasImage)
               AspectRatio(
                 aspectRatio: 16 / 9,
                 child: CachedNetworkImage(
                   imageUrl: post.imageUrl!,
                   fit: BoxFit.cover,
-                  placeholder: (_, _) => Container(
-                    color: accent.withValues(alpha: 0.08),
-                    child: Center(
-                      child: Icon(
-                        post.postType.icon,
-                        color: accent.withValues(alpha: 0.4),
-                        size: 36,
-                      ),
-                    ),
+                  placeholder: (_, _) => _EditorialCoverBanner(
+                    post: post,
+                    accent: accent,
+                    compact: false,
                   ),
-                  errorWidget: (_, _, _) => Container(
-                    color: accent.withValues(alpha: 0.08),
-                    child: Center(
-                      child: Icon(
-                        post.postType.icon,
-                        color: accent.withValues(alpha: 0.5),
-                        size: 36,
-                      ),
-                    ),
+                  errorWidget: (_, _, _) => _EditorialCoverBanner(
+                    post: post,
+                    accent: accent,
+                    compact: false,
                   ),
                 ),
               )
             else
-              Container(
-                height: 6,
-                width: double.infinity,
-                color: accent.withValues(alpha: 0.85),
+              _EditorialCoverBanner(
+                post: post,
+                accent: accent,
+                compact: true,
               ),
             Padding(
               padding: const EdgeInsets.all(14),
@@ -104,32 +95,39 @@ class PostCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       height: 1.25,
+                      letterSpacing: -0.15,
                     ),
                   ),
                   if (_subtitleLine() != null) ...[
                     const SizedBox(height: 6),
                     Text(
                       _subtitleLine()!,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
+                        height: 1.35,
                       ),
                     ),
                   ],
                   if (showBusinessRow) ...[
                     const SizedBox(height: 12),
+                    Divider(
+                      height: 1,
+                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         BusinessAvatar(
                           name: post.businessName,
                           logoUrl: post.businessLogoUrl,
-                          radius: 15,
+                          radius: 16,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 9),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,7 +137,7 @@ class PostCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               Text(
@@ -238,5 +236,102 @@ class PostCard extends StatelessWidget {
       case PostType.campaign:
         return post.description.replaceAll('\n', ' ');
     }
+  }
+}
+
+/// Fotoğrafı olmayan ilanlarda ince çizgi yerine kategoriye özel hafif gradyanlı
+/// ve ikonlu şık kapak başlığı.
+class _EditorialCoverBanner extends StatelessWidget {
+  const _EditorialCoverBanner({
+    required this.post,
+    required this.accent,
+    required this.compact,
+  });
+
+  final FeedPost post;
+  final Color accent;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final headerLabel = post.categoryEnum.label;
+
+    return Container(
+      height: compact ? 84 : null,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            accent.withValues(alpha: 0.15),
+            accent.withValues(alpha: 0.05),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -10,
+            bottom: -14,
+            child: Icon(
+              post.postType.icon,
+              size: 86,
+              color: accent.withValues(alpha: 0.14),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    post.categoryEnum.icon,
+                    color: accent,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        headerLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${post.district}, ${post.cityName}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: accent.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

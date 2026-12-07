@@ -1,11 +1,12 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_strings.dart';
 import '../features/admin/presentation/admin_moderation_screen.dart';
 import '../features/business/presentation/business_application_screen.dart';
 import '../features/business/presentation/business_dashboard_screen.dart';
+import '../features/business/presentation/business_hub_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
 import '../features/business/presentation/post_editor_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
@@ -13,6 +14,7 @@ import '../features/cities/presentation/city_selection_screen.dart';
 import '../features/feed/presentation/discover_screen.dart';
 import '../features/feed/presentation/post_detail_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/profile/presentation/saved_posts_screen.dart';
 
 class _CityRefreshListenable extends ChangeNotifier {
   _CityRefreshListenable(Ref ref) {
@@ -57,6 +59,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/',
                 builder: (context, state) => const DiscoverScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/saved',
+                builder: (context, state) => const SavedPostsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/business-hub',
+                builder: (context, state) => const BusinessHubScreen(),
               ),
             ],
           ),
@@ -137,6 +155,16 @@ class _MainShellScaffold extends StatelessWidget {
             icon: Icon(Icons.explore_outlined),
             selectedIcon: Icon(Icons.explore_rounded),
             label: AppStrings.navDiscover,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border_rounded),
+            selectedIcon: Icon(Icons.bookmark_rounded),
+            label: AppStrings.navSaved,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront_rounded),
+            label: AppStrings.navBusiness,
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
