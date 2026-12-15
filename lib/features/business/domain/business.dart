@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/constants/business_categories.dart';
+import '../../../core/utils/geo_utils.dart';
 
 part 'business.freezed.dart';
 part 'business.g.dart';
@@ -42,4 +43,32 @@ abstract class Business with _$Business {
   bool get isRejected => verificationStatus == 'rejected';
   bool get requiresApprovalToJoin =>
       membershipModeEnum == MembershipMode.approval;
+
+  /// İşletmenin haritada gösterilecek koordinatı (`mapsUrl` -> bilinen mekan/ilçe).
+  GeoPoint? get coordinates {
+    final fromUrl = GeoUtils.parseCoordinatesFromUrl(mapsUrl);
+    if (fromUrl != null) return fromUrl;
+
+    if (cityId == 'canakkale') {
+      return GeoUtils.resolveKnownCanakkaleLocation(
+        businessName: name,
+        address: address,
+        district: district,
+      )?.point;
+    }
+    return null;
+  }
+
+  bool get hasExactCoordinates {
+    if (GeoUtils.parseCoordinatesFromUrl(mapsUrl) != null) return true;
+    if (cityId == 'canakkale') {
+      return GeoUtils.resolveKnownCanakkaleLocation(
+            businessName: name,
+            address: address,
+            district: district,
+          )?.isExact ??
+          false;
+    }
+    return false;
+  }
 }
