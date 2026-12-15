@@ -174,6 +174,48 @@ class BusinessStoreScreen extends ConsumerWidget {
                     onEdit: () => context.push('/business-apply?edit=1'),
                   ),
 
+                  // 2.5 Doğrulanmış QR Puanlama Afişi
+                  const SizedBox(height: 14),
+                  Card(
+                    color: const Color(0xFFFDF2F2),
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: AppTheme.brandCrimson.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      leading: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.brandCrimson,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.qr_code_2_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      title: const Text(
+                        'QR Puanlama Afişim',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: const Text(
+                        'Kasana/masana asabileceğin hazır Locale QR afişini indir ve yazdır',
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppTheme.brandCrimson,
+                      ),
+                      onTap: () => context.push('/business-qr'),
+                    ),
+                  ),
+
                   // 3. Hızlı İlan Şablonları
                   const SizedBox(height: 18),
                   Text(

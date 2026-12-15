@@ -129,6 +129,41 @@ class ProfileScreen extends ConsumerWidget {
                 ],
               ],
 
+              // 1.5 Mekânda QR Okut & Puanla
+              const SizedBox(height: 14),
+              Card(
+                color: const Color(0xFFFDF2F2),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: AppTheme.brandCrimson.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppTheme.brandCrimson,
+                    child: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  title: const Text(
+                    'Mekânda QR Okut & Puanla',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: const Text(
+                    'Bulunduğun işletmenin Locale QR kodunu okutarak puan ver',
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.brandCrimson,
+                  ),
+                  onTap: () => context.push('/qr-scan'),
+                ),
+              ),
+
               // 2. Bildirim Tercihleri (girişsiz de çalışır)
               const SizedBox(height: 22),
               Text(

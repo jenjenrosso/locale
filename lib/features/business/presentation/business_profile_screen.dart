@@ -1,29 +1,66 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
+import '../../../core/widgets/responsive_center.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../../feed/presentation/widgets/post_card.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/business.dart';
+import '../domain/business_review.dart';
 import 'business_providers.dart';
+import 'widgets/verified_rating_sheet.dart';
 
-class BusinessProfileScreen extends ConsumerWidget {
-  const BusinessProfileScreen({super.key, required this.businessId});
+class BusinessProfileScreen extends ConsumerStatefulWidget {
+  const BusinessProfileScreen({
+    super.key,
+    required this.businessId,
+    this.checkinToken,
+  });
 
   final String businessId;
 
+  /// QR linki (`?checkin=<token>`) ile açıldığında otomatik doğrulama tetiklenir.
+  final String? checkinToken;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final businessAsync = ref.watch(businessByIdProvider(businessId));
-    final postsAsync = ref.watch(businessActivePostsProvider(businessId));
+  ConsumerState<BusinessProfileScreen> createState() =>
+      _BusinessProfileScreenState();
+}
+
+class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
+  bool _handledCheckinLink = false;
+
+  void _maybeTriggerCheckinFromLink(Business business) {
+    final token = widget.checkinToken?.trim();
+    if (_handledCheckinLink || token == null || token.isEmpty) return;
+    _handledCheckinLink = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      runVerifiedQrCheckin(
+        context: context,
+        ref: ref,
+        business: business,
+        qrToken: token,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final businessAsync = ref.watch(businessByIdProvider(widget.businessId));
+    final postsAsync =
+        ref.watch(businessActivePostsProvider(widget.businessId));
+    final ratingAsync =
+        ref.watch(businessRatingSummaryProvider(widget.businessId));
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
 
     return Scaffold(
@@ -32,8 +69,9 @@ class BusinessProfileScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => ErrorStateView(
           onRetry: () {
-            ref.invalidate(businessByIdProvider(businessId));
-            ref.invalidate(businessActivePostsProvider(businessId));
+            ref.invalidate(businessByIdProvider(widget.businessId));
+            ref.invalidate(businessActivePostsProvider(widget.businessId));
+            ref.invalidate(businessRatingSummaryProvider(widget.businessId));
           },
         ),
         data: (business) {
@@ -45,72 +83,219 @@ class BusinessProfileScreen extends ConsumerWidget {
             );
           }
 
+          _maybeTriggerCheckinFromLink(business);
+
           return RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(businessByIdProvider(businessId));
-              ref.invalidate(businessActivePostsProvider(businessId));
+              ref.invalidate(businessByIdProvider(widget.businessId));
+              ref.invalidate(businessActivePostsProvider(widget.businessId));
+              ref.invalidate(businessRatingSummaryProvider(widget.businessId));
             },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              children: [
-                _BusinessHeaderCard(business: business),
-                const SizedBox(height: 22),
-                Text(
-                  'Yayındaki İlanlar',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+            child: ResponsiveCenter(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                children: [
+                  _BusinessHeaderCard(business: business),
+                  const SizedBox(height: 14),
+                  _VerifiedRatingSummaryCard(
+                    summary:
+                        ratingAsync.asData?.value ?? BusinessRatingSummary.empty,
+                    onScanQr: () => context.push('/qr-scan'),
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'Yayındaki İlanlar',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 12),
+                  postsAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (_, _) => ErrorStateView(
+                      onRetry: () => ref.invalidate(
+                        businessActivePostsProvider(widget.businessId),
                       ),
-                ),
-                const SizedBox(height: 12),
-                postsAsync.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (_, _) => ErrorStateView(
-                    onRetry: () =>
-                        ref.invalidate(businessActivePostsProvider(businessId)),
-                  ),
-                  data: (posts) {
-                    if (posts.isEmpty) {
-                      return const EmptyStateView(
-                        icon: Icons.campaign_outlined,
-                        title: 'Aktif ilan bulunmuyor',
-                        subtitle:
-                            'Bu işletmenin şu anda yayında olan bir kampanya, etkinlik veya iş ilanı yok.',
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (int i = 0; i < posts.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 14),
-                          PostCard(
-                            post: posts[i],
-                            showBusinessRow: false,
-                            isSaved: savedIds.contains(posts[i].id),
-                            onToggleSave: () async {
-                              if (ref.read(currentAuthUserProvider) == null) {
-                                await showAuthSheet(
-                                  context,
-                                  message: AppStrings.loginRequiredToSave,
-                                );
-                                return;
-                              }
-                              await ref
-                                  .read(savedPostIdsProvider.notifier)
-                                  .toggle(posts[i].id);
-                            },
-                            onTap: () => context.push('/post/${posts[i].id}'),
-                          ),
+                    ),
+                    data: (posts) {
+                      if (posts.isEmpty) {
+                        return const EmptyStateView(
+                          icon: Icons.campaign_outlined,
+                          title: 'Aktif ilan bulunmuyor',
+                          subtitle:
+                              'Bu işletmenin şu anda yayında olan bir kampanya veya etkinliği yok.',
+                        );
+                      }
+                      return Column(
+                        children: [
+                          for (int i = 0; i < posts.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 14),
+                            PostCard(
+                              post: posts[i],
+                              showBusinessRow: false,
+                              isSaved: savedIds.contains(posts[i].id),
+                              onToggleSave: () async {
+                                if (ref.read(currentAuthUserProvider) == null) {
+                                  await showAuthSheet(
+                                    context,
+                                    message: AppStrings.loginRequiredToSave,
+                                  );
+                                  return;
+                                }
+                                await ref
+                                    .read(savedPostIdsProvider.notifier)
+                                    .toggle(posts[i].id);
+                              },
+                              onTap: () => context.push('/post/${posts[i].id}'),
+                            ),
+                          ],
                         ],
-                      ],
-                    );
-                  },
-                ),
-              ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _VerifiedRatingSummaryCard extends StatelessWidget {
+  const _VerifiedRatingSummaryCard({
+    required this.summary,
+    required this.onScanQr,
+  });
+
+  final BusinessRatingSummary summary;
+  final VoidCallback onScanQr;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final topTags = summary.topTags;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFCF1DA),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.verified_rounded,
+                    color: Color(0xFFB56E08),
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Doğrulanmış Ziyaretçi Puanı',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      if (summary.isPubliclyVisible)
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 18,
+                              color: Color(0xFFE09F1F),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              summary.averageRating.toStringAsFixed(1),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '(${summary.reviewCount} doğrulanmış ziyaret)',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          summary.reviewCount == 0
+                              ? 'Yalnızca mekânda QR okutan ziyaretçiler puanlayabilir'
+                              : 'Puanlama başladı (${summary.reviewCount}/${BusinessRatingSummary.minPublicReviewCount} oy)',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (summary.isPubliclyVisible && topTags.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final entry in topTags)
+                    StatusPill(
+                      label: '${entry.key.label} (${entry.value})',
+                      icon: entry.key.icon,
+                      backgroundColor: theme.colorScheme.surfaceContainerLow,
+                      foregroundColor: theme.colorScheme.onSurface,
+                    ),
+                ],
+              ),
+            ],
+            if (summary.hasMyReview) ...[
+              const SizedBox(height: 10),
+              StatusPill(
+                label: 'Senin doğrulanmış puanın: ${summary.myRating} ★',
+                icon: Icons.check_circle_outline_rounded,
+                backgroundColor: const Color(0xFFE7F6EC),
+                foregroundColor: const Color(0xFF0F7A43),
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: onScanQr,
+                style: FilledButton.styleFrom(
+                  backgroundColor:
+                      AppTheme.brandCrimson.withValues(alpha: 0.10),
+                  foregroundColor: AppTheme.brandCrimson,
+                  minimumSize: const Size(0, 44),
+                ),
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+                label: Text(
+                  summary.hasMyReview
+                      ? 'QR Okut & Puanını Güncelle'
+                      : 'Mekândaysan QR Okut & Puanla',
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

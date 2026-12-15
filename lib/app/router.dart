@@ -11,8 +11,10 @@ import '../features/admin/presentation/admin_settings_screen.dart';
 import '../features/business/presentation/business_application_screen.dart';
 import '../features/business/presentation/business_dashboard_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
+import '../features/business/presentation/business_qr_poster_screen.dart';
 import '../features/business/presentation/business_store_screen.dart';
 import '../features/business/presentation/post_editor_screen.dart';
+import '../features/business/presentation/qr_checkin_scanner_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
 import '../features/cities/presentation/city_selection_screen.dart';
 import '../features/feed/presentation/discover_screen.dart';
@@ -190,8 +192,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/business/:id',
         builder: (context, state) {
           final id = state.pathParameters['id']!;
-          return BusinessProfileScreen(businessId: id);
+          final checkinToken = state.uri.queryParameters['checkin'];
+          return BusinessProfileScreen(
+            businessId: id,
+            checkinToken: checkinToken,
+          );
         },
+      ),
+      GoRoute(
+        path: '/business-qr',
+        builder: (context, state) => const BusinessQrPosterScreen(),
+      ),
+      GoRoute(
+        path: '/qr-scan',
+        builder: (context, state) => const QrCheckinScannerScreen(),
       ),
       GoRoute(
         path: '/business-apply',
