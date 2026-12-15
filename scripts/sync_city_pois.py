@@ -365,7 +365,46 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
     )
     resp.raise_for_status()
     payload = resp.json()
-    items = payload.get("result") or []
+    items = list(payload.get("result") or [])
+
+    has_merkez = any(
+        title_case_tr(i.get("dist")).lower().strip() == "merkez"
+        for i in items
+    )
+    if not has_merkez:
+        try:
+            merkez_resp = session.get(
+                "https://api.collectapi.com/health/dutyPharmacy",
+                params={"il": city_name, "ilce": "Merkez"},
+                headers={
+                    "authorization": f"apikey {api_key}",
+                    "content-type": "application/json",
+                },
+                timeout=20,
+            )
+            if merkez_resp.status_code == 200:
+                m_items = merkez_resp.json().get("result") or []
+                seen = {
+                    (title_case_tr(i.get("name")), title_case_tr(i.get("dist")))
+                    for i in items
+                }
+                added = 0
+                for mi in m_items:
+                    key = (
+                        title_case_tr(mi.get("name")),
+                        title_case_tr(mi.get("dist")),
+                    )
+                    if key not in seen:
+                        items.append(mi)
+                        seen.add(key)
+                        added += 1
+                print(
+                    f"[INFO] duty_pharmacy ilce=Merkez ek sorgusu: {added} yeni kayıt",
+                    file=sys.stderr,
+                )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] duty_pharmacy ilce=Merkez hatası: {exc}", file=sys.stderr)
+
     pois: list[dict[str, Any]] = []
 
     fallback_centers: dict[str, tuple[float, float]] = {
