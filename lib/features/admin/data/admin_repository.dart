@@ -68,6 +68,7 @@ class AdminRepository {
     var activePosts = 0;
     var activeCampaigns = 0;
     var activeEvents = 0;
+    var activeAnnouncements = 0;
     var activeJobs = 0;
     var expiredOrClosed = 0;
     var removed = 0;
@@ -134,6 +135,8 @@ class AdminRepository {
             activeCampaigns++;
           case PostType.event:
             activeEvents++;
+          case PostType.announcement:
+            activeAnnouncements++;
           case PostType.job:
             activeJobs++;
         }
@@ -190,6 +193,7 @@ class AdminRepository {
       activePostsCount: activePosts,
       activeCampaignCount: activeCampaigns,
       activeEventCount: activeEvents,
+      activeAnnouncementCount: activeAnnouncements,
       activeJobCount: activeJobs,
       expiredOrClosedPostsCount: expiredOrClosed,
       removedPostsCount: removed,

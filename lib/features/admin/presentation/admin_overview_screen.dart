@@ -578,6 +578,11 @@ class _CategoryDistributionCard extends StatelessWidget {
                           flex: metrics.activeEventCount,
                           child: Container(color: AppTheme.eventAccent),
                         ),
+                      if (metrics.activeAnnouncementCount > 0)
+                        Expanded(
+                          flex: metrics.activeAnnouncementCount,
+                          child: Container(color: AppTheme.announcementAccent),
+                        ),
                       if (metrics.activeJobCount > 0)
                         Expanded(
                           flex: metrics.activeJobCount,
@@ -609,9 +614,14 @@ class _CategoryDistributionCard extends StatelessWidget {
                   label: 'Etkinlik (${metrics.activeEventCount})',
                 ),
                 _LegendDot(
-                  color: AppTheme.jobAccent,
-                  label: 'İş İlanı (${metrics.activeJobCount})',
+                  color: AppTheme.announcementAccent,
+                  label: 'Duyuru (${metrics.activeAnnouncementCount})',
                 ),
+                if (metrics.activeJobCount > 0)
+                  _LegendDot(
+                    color: AppTheme.jobAccent,
+                    label: 'İş İlanı (${metrics.activeJobCount})',
+                  ),
               ],
             ),
             const Divider(height: 22),

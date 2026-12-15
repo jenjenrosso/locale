@@ -21,6 +21,7 @@ _Business _$BusinessFromJson(Map<String, dynamic> json) => _Business(
   instagramHandle: json['instagram_handle'] as String?,
   address: json['address'] as String?,
   verificationStatus: json['verification_status'] as String? ?? 'pending',
+  membershipMode: json['membership_mode'] as String? ?? 'open',
   rejectionReason: json['rejection_reason'] as String?,
   approvedAt: json['approved_at'] == null
       ? null
@@ -43,6 +44,7 @@ Map<String, dynamic> _$BusinessToJson(_Business instance) => <String, dynamic>{
   'instagram_handle': instance.instagramHandle,
   'address': instance.address,
   'verification_status': instance.verificationStatus,
+  'membership_mode': instance.membershipMode,
   'rejection_reason': instance.rejectionReason,
   'approved_at': instance.approvedAt?.toIso8601String(),
   'created_at': instance.createdAt.toIso8601String(),

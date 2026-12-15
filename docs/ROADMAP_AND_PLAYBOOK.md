@@ -41,27 +41,35 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 - Varsayılan `SUPABASE_URL` ve herkese açık `SUPABASE_ANON_KEY` (publishable key) `lib/core/config/app_config.dart` içine eklendi (gerçek güvenlik RLS ile sağlanır; istenirse `--dart-define-from-file=env.json` ile ezilebilir).
 - Gerçek Android telefonda kayıt, doğrulama, giriş, admin moderasyon ve ilan yayınlama akışları test edildi.
 
-### Faz B — Marka Kimliği, 3 Ayrı Arayüz, Yeni Alt Menü, Harita Modu & Çoklu Filtre (Tamamlandı — `v1.5.0+7` / `v0.6.0`)
+### Faz B — Marka Kimliği, 3 Ayrı Arayüz, Yeni Alt Menü, Harita Modu, Çoklu Filtre, QR Puanlama & Topluluk Duyuruları (Tamamlandı — `v1.6.0+10`)
 - **Tamamen Ayrı 3 Uygulama Arayüzü (`lib/app/app_mode_provider.dart`, `router.dart`, `theme.dart`):**
   - Üst barlarda mod değiştirme kirliliği yoktur; arayüz geçişleri yalnızca **`Profil` / `Mağazam` / `Yönetim`** ekranlarında yer alır.
   - **1. Locale Bireysel (Sıcak Krem + Bordo):**
-    - **Yeni Alt Menü (`router.dart`):** Sol **`Kaydedilenler`**, ortada yükseltilmiş yuvarlak bordo **`locale` logolu `Keşfet`**, sağda **`Profil`**.
-    - **2 Güçlü Odak Sekmesi:** `İş İlanları` arayüzden kaldırıldı (veritabanı uyumluluğu korunarak); Keşfet artık **`Kampanyalar` | `Etkinlikler`** ikilisine odaklanır.
-    - **Birleşik Filtre Şeridi & Alt Pencere (`discover_screen.dart`, `feed_filter_sheet.dart`):** Sol sabit **`Filtrele`** butonu + **`Yakınımdakiler`** (GPS mesafe sıralaması) + hızlı çipler (`Tümü / Bugün / Bu Hafta Sonu`) + aktif filtre hapları. Alt pencerede **Ücretli/Ücretsiz**, **Tarih**, **İlçe**, **Etkinlik Kategorisi** ve **Kurum/Mekân Kategorisi**.
-    - **İnteraktif Harita Modu (`discover_map_view.dart`, `geo_utils.dart`, `location_providers.dart`):** Ücretsiz `flutter_map` + CartoDB Voyager altlığı (Android + Web uyumlu, API anahtarsız). Liste ↔ Harita geçişi yüzen hap butonla sağlanır. Aynı mekândaki etkinlikler sayaçlı tek pinde gruplanır; pine dokunulunca altta **mesafe + 🚶 yürüme + 🚗 araç süresi**, **`İlanı Aç`** ve **`Yol Tarifi`** önizleme kartı açılır.
+    - **Yeni Alt Menü (`router.dart`):** Sol **`Kaydedilenler`**, ortada yükseltilmiş yuvarlak bordo **`locale`** logolu **`maps` / `list`** geçiş butonu, sağda **`Profil`**.
+    - **3 Net İçerik Sekmesi (`Kampanyalar · Etkinlikler · Duyurular`):** `İş İlanları` arayüzden kaldırıldı (veritabanı uyumluluğu korunarak); solda **Kampanyalar**, ortada **Etkinlikler**, en sağda **Duyurular** (`PostType.announcement`) yer alır.
+    - **Akıllı Arama & Temiz Filtre Şeridi (`discover_screen.dart`, `feed_filter_sheet.dart`):** Debounce destekli canlı metin araması + sol sabit **`Filtrele`** butonu ve yanında yalnızca aktif (seçilmiş) tek tıkla silinebilir filtre hapları. Alt pencerede **Yakınımdakiler** (GPS mesafe sıralaması), **Ücretli/Ücretsiz**, **Tarih**, **Hedef Kitle (Duyurular)**, **İlçe**, **Etkinlik Kategorisi** ve **Kurum/Topluluk Kategorisi**.
+    - **Kayıtlı Topluluklar Dizini & Açık/Onaylı Üyelik (`006_announcements_and_memberships.sql`, `communities_directory_screen.dart`, `business_profile_screen.dart`):**
+      - Yeni **`Topluluk / Kulüp` (`topluluk`)** kategorisi ve **`community_memberships`** tablosu eklendi.
+      - Bireysel kullanıcılar **`Duyurular → Kayıtlı Topluluklar & Kulüpler`** veya **`Profil → Kayıtlı Topluluklar & Üyeliklerim`** üzerinden şehirdeki toplulukları liste halinde görüp arayabilir.
+      - Topluluğun ayarına göre kullanıcı **`Açık Katılım`** modunda tek tıkla anında üye olur, **`Yönetici Onaylı`** modunda ise katılım talebi (`pending`) gönderir.
+      - Duyuru yayınlarken seçilen **`Herkese Açık` / `Sadece Üyelere`** (`posts.audience`) kuralı doğrudan Supabase PostgreSQL RLS (`can_view_members_post`) katmanında zorunlu kılınır; üye olmayanlar kilitli duyuruyu API üzerinden dahi okuyamaz.
+    - **İnteraktif Harita Modu (`discover_map_view.dart`, `geo_utils.dart`, `location_providers.dart`):** Ücretsiz `flutter_map` + OpenStreetMap (`tile.openstreetmap.org`) altlığı (Android + Web uyumlu, API anahtarsız). Liste ↔ Harita geçişi ortadaki yuvarlak `locale` (`maps`/`list`) butonundan yapılır. Aynı mekândaki etkinlikler sayaçlı tek pinde gruplanır; pine dokunulunca altta **mesafe + 🚶 yürüme + 🚗 araç süresi**, **`İlanı Aç`** ve **`Yol Tarifi`** önizleme kartı açılır.
     - **İlan Detayı (`post_detail_screen.dart`):** Ham `Kaynak: ...` metni yerine **`İlan Sitesine Git` / `Bilet & Siteye Git`** kartı + alt barda birincil site aksiyonu, GPS aktifse yürüme/araç süresi ve otomatik **"En Yakın Otobüs Durağı"** satırı.
-  - **2. Locale Kurumsal (Koyu Antrasit + Slate + Bordo):** Simetrik alt menü (`İlanlarım · [ + ] · Mağazam`). Dönüşüm oranı (%), 48 saat uyarısı, Önizle/Paylaş, Profil Doluluk Skoru, Kampanya/Etkinlik hızlı şablonları, kanal dağılım grafiği ve **`QR Puanlama Afişim`** (bordo çerçeveli, yazdırılabilir PNG çıktı + kopyalanabilir sabit QR linki).
-  - **Doğrulanmış QR + GPS Puanlama (`004_verified_reviews.sql`, `business_qr_poster_screen.dart`, `qr_checkin_scanner_screen.dart`, `verified_rating_sheet.dart`):**
-    - İşletmeye özel gizli `business_qr_tokens` (yalnızca sahip/admin görebilir) + `business_reviews` (serbest yorum yok; 1–5 yıldız + en fazla 3 hızlı etiket, kullanıcı başına 1 aktif oy, sahip engeli, 3 oy görünürlük eşiği).
+  - **2. Locale Kurumsal (Koyu Antrasit + Slate + Bordo):** Simetrik alt menü (`İlanlarım · [ + ] · Mağazam`). Dönüşüm oranı (%), 48 saat uyarısı, Önizle/Paylaş, Profil Doluluk Skoru, 3 hızlı şablon (**Kampanya / Etkinlik / Duyuru**), kanal dağılım grafiği, **`QR Puanlama Afişim`** (bordo çerçeveli, yazdırılabilir PNG çıktı + QR ziyaret sayacı) ve **`Topluluk Üyeleri & Talepler`** yönetim kartı (**Açık Katılım ↔ Yönetici Onaylı** geçişi, bekleyen katılım taleplerini **Onayla / Reddet** ve aktif üyeleri yönetme).
+  - **Doğrulanmış QR + GPS Puanlama & Check-in Sayacı (`004_verified_reviews.sql`, `005_follows_and_checkins.sql`, `business_qr_poster_screen.dart`, `qr_checkin_scanner_screen.dart`, `verified_rating_sheet.dart`):**
+    - İşletmeye özel gizli `business_qr_tokens` (yalnızca sahip/admin görebilir) + `business_reviews` (serbest yorum yok; 1–5 yıldız + en fazla 3 hızlı etiket, kullanıcı başına 1 aktif oy, sahip engeli, 3 oy görünürlük eşiği) + `business_checkins` ziyaret sayacı.
     - Müşteri mekândaki QR'ı okuttuğunda GPS yakınlığı (≤ 200 m) doğrulanır; uzaktan sahte puanlama engellenir.
-  - **3. Locale Yönetici (Derin Lacivert + Altın):** 4 sekmeli komuta merkezi (`Genel Bakış · Moderasyon · İçerikler · Yönetim`): canlı 6'lı KPI, otomasyon durumu, ilçe/kanal grafikleri, moderasyon kuyruğu, aktif ilan/kurum yönetimi, hayalet kurum ekleme ve canlı şehir aktivasyonu.
+  - **3. Locale Yönetici (Derin Lacivert + Altın):** 4 sekmeli komuta merkezi (`Genel Bakış · Moderasyon · İçerikler · Yönetim`): canlı 6'lı KPI, otomasyon durumu, kampanya/etkinlik/duyuru/ilçe/kanal grafikleri, moderasyon kuyruğu, aktif ilan/kurum yönetimi, hayalet kurum ekleme ve canlı şehir aktivasyonu.
 - **Sol Üst Logo, Tam Ekran Bordo Splash & Android Adaptive Icon:** Tüm ekranlarda tutarlı bordo `locale` marka dili.
 
-### Faz D.1 & D.2 — Günlük Etkinlik Otomasyonu + Çanakkale Belediyesi Açık Veri POI'leri (Canlıda ✅)
-- **4 Kaynaklı Günlük Etkinlik Senkronizasyonu (`scripts/sync_events.py`, `.github/workflows/sync-events.yml`):** Her gün **09:00 TR (`0 6 * * *`)** bulutta otomatik çalışır (`Çanakkale Belediyesi`, `ÇOMÜ`, `Enjoyvent API`, `Etkinlik.io RSS`).
-- **Çanakkale Belediyesi Açık Veri Katmanları (`scripts/sync_city_pois.py`, `.github/workflows/sync-city-pois.yml`, `assets/data/canakkale_pois.json`):**
-  - 452 doğrulanmış Çanakkale belediye noktası (**351 Otobüs Durağı**, **63 Kent Kart Bayii**, **12 Ücretsiz Belediye Wi-Fi**, **26 Afet Toplanma Alanı**) 58 KB'lık hızlı yerel paket + aylık senkron betiğiyle entegre edildi (sıfır 504 timeout / CORS riski, *Çanakkale Açık Veri Lisansı* atıflı).
+### Faz D.1, D.2 & D.3 — Günlük Etkinlik Otomasyonu + 942 Şehir Harita Katmanı + Haftalık Özet (Canlıda ✅)
+- **6 Kaynaklı Günlük Etkinlik Senkronizasyonu (`scripts/sync_events.py`, `.github/workflows/sync-events.yml`):** Her gün **09:00 TR (`0 6 * * *`)** bulutta otomatik çalışır (`Çanakkale Belediyesi`, `ÇOMÜ`, `Enjoyvent API`, `Etkinlik.io RSS`, `Container Hall — BiletimGO & Bilet Takvimi`).
+- **942 Gerçek Çanakkale Harita Katmanı (`003_city_pois.sql`, `scripts/sync_city_pois.py`, `.github/workflows/sync-city-pois.yml`, `.github/workflows/sync-duty-pharmacies.yml`, `assets/data/canakkale_pois.json`):**
+  - **Belediye Açık Veri (463):** 351 Otobüs Durağı, 63 Kent Kart Bayii, 11 Akıllı Vezne / Su Yükleme, 12 Ücretsiz Belediye Wi-Fi, 26 Afet Toplanma Alanı.
+  - **OpenStreetMap Overpass (479):** 69 Banka ATM, 315 Otopark, 54 Hastane/Sağlık, 18 Taksi Durağı, 16 Feribot/İskele, 7 EV Şarj İstasyonu.
+  - **Günlük Nöbetçi Eczane (CollectAPI):** `COLLECTAPI_KEY` eklendiğinde her sabah 09:15 TR'de `public.city_pois` tablosuna canlı yazılır.
   - Harita Modu üst katmanlarından tek dokunuşla açılıp kapanabilir (varsayılan kapalı, etkinlik/kampanya akışını boğmaz).
+- **Haftalık Şehir Özeti (`scripts/send_digest.py`, `.github/workflows/weekly-digest.yml`):** Her Cuma 18:00 TR'de hafta sonu etkinlik ve kampanyalarını özetler (`FIREBASE_SERVICE_ACCOUNT_JSON` eklendiğinde FCM topic'ine otomatik push atar).
 
 ---
 
@@ -70,11 +78,11 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | Faz | Kapsam | Durum |
 |---|---|---|
 | **Faz A** | Canlı Supabase, APK testi, Admin kurulumu | ✅ Tamamlandı |
-| **Faz B** | 3 ayrı arayüz, yeni ortalı `locale` alt menü, iş ilanı sadeleştirme, çoklu filtre, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
-| **Faz D.1 & D.2** | Günlük 4 kaynaklı etkinlik otomasyonu + Çanakkale Belediyesi Açık Veri harita katmanları (452 POI) | ✅ Canlıda |
+| **Faz B** | 3 ayrı arayüz, ortalı `locale` alt menü, `Kampanyalar · Etkinlikler · Duyurular`, Kayıtlı Topluluklar + Açık/Onaylı üyelik, QR + GPS puanlama, akıllı arama, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
+| **Faz D** | Günlük 6 kaynaklı etkinlik otomasyonu + 942 şehir harita katmanı + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
 | **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
 | **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
-| **Faz 2** | Yayın sonrası: Edge Function ile haftalık özet bildirimi, işletme takibi, metin arama, yeni şehirlerin açılması, gelir modeli ("Öne Çıkar") | 🔮 Sonra |
+| **Faz 2** | Yayın sonrası: yeni şehirlerin açılması, işletme/topluluk büyüme metrikleri, gelir modeli ("Öne Çıkar") | 🔮 Sonra |
 
 ---
 

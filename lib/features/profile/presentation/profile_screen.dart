@@ -164,6 +164,63 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
 
+              // 1.6 Kayıtlı Topluluklar & Üyeliklerim
+              const SizedBox(height: 12),
+              Builder(
+                builder: (context) {
+                  final memberships = ref
+                          .watch(myCommunityMembershipsProvider)
+                          .asData
+                          ?.value ??
+                      const <String, CommunityMembershipStatus>{};
+                  final activeCount = memberships.values
+                      .where((s) => s == CommunityMembershipStatus.active)
+                      .length;
+                  final pendingCount = memberships.values
+                      .where((s) => s == CommunityMembershipStatus.pending)
+                      .length;
+
+                  final subtitle = activeCount > 0 || pendingCount > 0
+                      ? '$activeCount aktif üyelik${pendingCount > 0 ? ' • $pendingCount onay bekliyor' : ''}'
+                      : '$cityName topluluklarını keşfet, katıl veya üyelik talebi gönder';
+
+                  return Card(
+                    color: const Color(0xFFF0F9FF),
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: AppTheme.announcementAccent.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: AppTheme.announcementAccent,
+                        child: Icon(
+                          Icons.groups_2_outlined,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      title: const Text(
+                        'Kayıtlı Topluluklar & Üyeliklerim',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: Text(subtitle),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppTheme.announcementAccent,
+                      ),
+                      onTap: () => context.push(
+                        activeCount > 0 || pendingCount > 0
+                            ? '/communities?mine=1'
+                            : '/communities',
+                      ),
+                    ),
+                  );
+                },
+              ),
+
               // 2. Bildirim Tercihleri (girişsiz de çalışır)
               const SizedBox(height: 22),
               Text(

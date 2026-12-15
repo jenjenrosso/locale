@@ -297,6 +297,17 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   ? const Color(0xFF0F7A43)
                                   : AppTheme.eventAccent,
                             ),
+                          if (post.postType == PostType.announcement)
+                            StatusPill(
+                              label: post.audienceEnum.label,
+                              icon: post.audienceEnum.icon,
+                              backgroundColor: post.isMembersOnly
+                                  ? const Color(0xFFE0F2FE)
+                                  : const Color(0xFFE7F6EC),
+                              foregroundColor: post.isMembersOnly
+                                  ? const Color(0xFF075985)
+                                  : const Color(0xFF0F7A43),
+                            ),
                           StatusPill(
                             label: DateFormatters.formatRemaining(post.expiresAt),
                             backgroundColor:
@@ -530,6 +541,17 @@ class _PostMetaInfoCard extends ConsumerWidget {
           onTap: null,
         ));
       }
+    }
+
+    if (post.postType == PostType.announcement) {
+      rows.add((
+        icon: post.audienceEnum.icon,
+        label: 'Hedef Kitle',
+        value: post.isMembersOnly
+            ? 'Sadece Üyelere (${post.businessName} üyeleri)'
+            : 'Herkese Açık',
+        onTap: null,
+      ));
     }
 
     if (post.postType == PostType.job) {

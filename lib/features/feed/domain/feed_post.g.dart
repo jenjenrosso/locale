@@ -38,6 +38,7 @@ _FeedPost _$FeedPostFromJson(Map<String, dynamic> json) => _FeedPost(
   businessMapsUrl: json['business_maps_url'] as String?,
   businessInstagramHandle: json['business_instagram_handle'] as String?,
   businessAddress: json['business_address'] as String?,
+  audience: json['audience'] as String? ?? 'public',
 );
 
 Map<String, dynamic> _$FeedPostToJson(_FeedPost instance) => <String, dynamic>{
@@ -70,4 +71,5 @@ Map<String, dynamic> _$FeedPostToJson(_FeedPost instance) => <String, dynamic>{
   'business_maps_url': instance.businessMapsUrl,
   'business_instagram_handle': instance.businessInstagramHandle,
   'business_address': instance.businessAddress,
+  'audience': instance.audience,
 };

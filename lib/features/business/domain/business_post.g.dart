@@ -29,6 +29,7 @@ _BusinessPost _$BusinessPostFromJson(Map<String, dynamic> json) =>
       directionsClickCount:
           (json['directions_click_count'] as num?)?.toInt() ?? 0,
       shareCount: (json['share_count'] as num?)?.toInt() ?? 0,
+      audience: json['audience'] as String? ?? 'public',
       createdAt: DateTime.parse(json['created_at'] as String),
     );
 
@@ -52,5 +53,6 @@ Map<String, dynamic> _$BusinessPostToJson(_BusinessPost instance) =>
       'call_click_count': instance.callClickCount,
       'directions_click_count': instance.directionsClickCount,
       'share_count': instance.shareCount,
+      'audience': instance.audience,
       'created_at': instance.createdAt.toIso8601String(),
     };

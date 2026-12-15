@@ -1,0 +1,125 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:locale/core/constants/business_categories.dart';
+import 'package:locale/features/business/domain/business.dart';
+import 'package:locale/features/business/domain/business_post.dart';
+import 'package:locale/features/business/domain/community_member.dart';
+import 'package:locale/features/feed/domain/feed_post.dart';
+
+void main() {
+  test('Keşfet sekmeleri soldan sağa Kampanyalar · Etkinlikler · Duyurular sırasındadır', () {
+    expect(
+      PostType.activeUiTypes,
+      const [
+        PostType.campaign,
+        PostType.event,
+        PostType.announcement,
+      ],
+    );
+    expect(PostType.activeUiTypes.map((e) => e.tabLabel).toList(), [
+      'Kampanyalar',
+      'Etkinlikler',
+      'Duyurular',
+    ]);
+  });
+
+  test('PostAudience ve FeedPost / BusinessPost hedef kitle yardımcıları doğru çalışır', () {
+    expect(PostAudience.fromValue('members'), PostAudience.members);
+    expect(PostAudience.fromValue('public'), PostAudience.public);
+    expect(PostAudience.fromValue(null), PostAudience.public);
+
+    final now = DateTime.now().toUtc();
+    final memberPost = FeedPost(
+      id: 'p1',
+      businessId: 'b1',
+      cityId: 'canakkale',
+      cityName: 'Çanakkale',
+      district: 'Merkez',
+      type: 'announcement',
+      title: 'Sadece Üyelere: Mat Siparişi',
+      description: 'Toplu mat siparişi için formu Cuma gününe kadar doldurun.',
+      status: 'active',
+      startsAt: now,
+      expiresAt: now.add(const Duration(days: 7)),
+      createdAt: now,
+      businessName: 'Çanakkale Pilates Topluluğu',
+      businessCategory: 'topluluk',
+      businessDistrict: 'Merkez',
+      businessPhone: '05551112233',
+      audience: 'members',
+    );
+    expect(memberPost.postType, PostType.announcement);
+    expect(memberPost.isMembersOnly, isTrue);
+    expect(memberPost.categoryEnum, BusinessCategory.topluluk);
+    expect(memberPost.categoryEnum.isCommunityLike, isTrue);
+
+    final bizPost = BusinessPost(
+      id: 'p2',
+      businessId: 'b1',
+      cityId: 'canakkale',
+      district: 'Merkez',
+      type: 'announcement',
+      title: 'Kış Dönemi Kayıtları',
+      description: 'Yeni dönem pilates kayıtları açıldı.',
+      status: 'active',
+      startsAt: now,
+      expiresAt: now.add(const Duration(days: 10)),
+      createdAt: now,
+    );
+    expect(bizPost.audienceEnum, PostAudience.public);
+    expect(bizPost.isMembersOnly, isFalse);
+  });
+
+  test('MembershipMode ve Business katılım kuralı doğru çözülür', () {
+    expect(MembershipMode.fromValue('approval'), MembershipMode.approval);
+    expect(MembershipMode.fromValue('open'), MembershipMode.open);
+    expect(MembershipMode.fromValue(null), MembershipMode.open);
+
+    final approvalCommunity = Business(
+      id: 'b1',
+      cityId: 'canakkale',
+      district: 'Merkez',
+      name: 'Çanakkale Pilates Topluluğu',
+      category: 'topluluk',
+      phone: '05551112233',
+      verificationStatus: 'approved',
+      membershipMode: 'approval',
+      createdAt: DateTime.now().toUtc(),
+    );
+    expect(approvalCommunity.requiresApprovalToJoin, isTrue);
+    expect(approvalCommunity.categoryEnum.isCommunityLike, isTrue);
+
+    final openCafe = Business(
+      id: 'b2',
+      cityId: 'canakkale',
+      district: 'Merkez',
+      name: 'Kordon Kahve',
+      category: 'kafe',
+      phone: '05551112233',
+      verificationStatus: 'approved',
+      createdAt: DateTime.now().toUtc(),
+    );
+    expect(openCafe.requiresApprovalToJoin, isFalse);
+    expect(openCafe.categoryEnum.isCommunityLike, isFalse);
+  });
+
+  test('CommunityMember.fromJson bekleyen ve aktif üyeleri doğru ayrıştırır', () {
+    final pending = CommunityMember.fromJson({
+      'user_id': 'u1',
+      'full_name': 'Ayşe Yılmaz',
+      'email': 'ayse@example.com',
+      'status': 'pending',
+      'joined_at': '2026-12-15T10:00:00Z',
+    });
+    expect(pending.isPending, isTrue);
+    expect(pending.isActive, isFalse);
+
+    final fallbackName = CommunityMember.fromJson({
+      'user_id': 'u2',
+      'full_name': '   ',
+      'status': 'active',
+      'joined_at': '2026-12-15T10:00:00Z',
+    });
+    expect(fallbackName.fullName, 'Locale Üyesi');
+    expect(fallbackName.isActive, isTrue);
+  });
+}

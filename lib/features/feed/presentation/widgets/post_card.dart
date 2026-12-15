@@ -265,6 +265,25 @@ class PostCard extends StatelessWidget {
             ),
           );
         }
+      case PostType.announcement:
+        badges.add(
+          StatusPill(
+            label: 'Duyuru',
+            icon: Icons.campaign_rounded,
+            backgroundColor: accent.withValues(alpha: 0.12),
+            foregroundColor: accent,
+          ),
+        );
+        if (post.isMembersOnly) {
+          badges.add(
+            const StatusPill(
+              label: 'Sadece Üyelere',
+              icon: Icons.lock_person_outlined,
+              backgroundColor: Color(0xFFE0F2FE),
+              foregroundColor: Color(0xFF075985),
+            ),
+          );
+        }
       case PostType.job:
         badges.add(
           StatusPill(
@@ -285,7 +304,8 @@ class PostCard extends StatelessWidget {
       case PostType.job:
         return post.salaryText;
       case PostType.campaign:
-        return post.description.replaceAll('\n', ' ');
+      case PostType.announcement:
+        return post.displayDescription.replaceAll('\n', ' ');
     }
   }
 }

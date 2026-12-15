@@ -29,6 +29,7 @@ class AdminOverviewMetrics {
     required this.activePostsCount,
     required this.activeCampaignCount,
     required this.activeEventCount,
+    this.activeAnnouncementCount = 0,
     required this.activeJobCount,
     required this.expiredOrClosedPostsCount,
     required this.removedPostsCount,
@@ -54,6 +55,7 @@ class AdminOverviewMetrics {
   final int activePostsCount;
   final int activeCampaignCount;
   final int activeEventCount;
+  final int activeAnnouncementCount;
   final int activeJobCount;
   final int expiredOrClosedPostsCount;
   final int removedPostsCount;

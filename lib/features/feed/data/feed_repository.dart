@@ -19,6 +19,8 @@ class FeedRepository {
     EventDateFilter eventDateFilter = EventDateFilter.all,
     EventPriceFilter eventPriceFilter = EventPriceFilter.all,
     EventTopicFilter? eventTopicFilter,
+    AnnouncementAudienceFilter announcementAudienceFilter =
+        AnnouncementAudienceFilter.all,
     WorkType? workType,
     String? searchQuery,
     int page = 0,
@@ -65,6 +67,11 @@ class FeedRepository {
         }
         query = query.or(clauses.join(','));
       }
+    }
+
+    if (type == PostType.announcement &&
+        announcementAudienceFilter.value != null) {
+      query = query.eq('audience', announcementAudienceFilter.value!);
     }
 
     if (type == PostType.job && workType != null) {

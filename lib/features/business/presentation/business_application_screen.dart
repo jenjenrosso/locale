@@ -37,6 +37,7 @@ class _BusinessApplicationScreenState
   final _descriptionController = TextEditingController();
 
   BusinessCategory _category = BusinessCategory.kafe;
+  MembershipMode _membershipMode = MembershipMode.open;
   String? _selectedDistrict;
   bool _sameAsPhone = true;
   bool _acceptedTerms = false;
@@ -74,6 +75,7 @@ class _BusinessApplicationScreenState
       _addressController.text = existing.address ?? '';
       _descriptionController.text = existing.description;
       _category = existing.categoryEnum;
+      _membershipMode = existing.membershipModeEnum;
       _selectedDistrict = districts.contains(existing.district)
           ? existing.district
           : (districts.isNotEmpty ? districts.first : existing.district);
@@ -155,6 +157,7 @@ class _BusinessApplicationScreenState
           instagramHandle: _instagramController.text,
           address: _addressController.text,
           logoUrl: logoUrl,
+          membershipMode: _membershipMode,
         );
       } else {
         await repo.updateBusiness(
@@ -169,6 +172,9 @@ class _BusinessApplicationScreenState
           instagramHandle: _instagramController.text,
           address: _addressController.text,
           logoUrl: logoUrl,
+          membershipMode: _membershipMode != existing.membershipModeEnum
+              ? _membershipMode
+              : null,
         );
       }
 
@@ -399,6 +405,60 @@ class _BusinessApplicationScreenState
                       : (v) {
                           if (v != null) setState(() => _category = v);
                         },
+                ),
+                const SizedBox(height: 14),
+
+                // Topluluk / Üye Katılım Kuralı
+                Card(
+                  color: const Color(0xFFF6FAFC),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              _membershipMode.icon,
+                              size: 18,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Üyelik Katılım Kuralı',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SegmentedButton<MembershipMode>(
+                          segments: [
+                            for (final mode in MembershipMode.values)
+                              ButtonSegment<MembershipMode>(
+                                value: mode,
+                                icon: Icon(mode.icon, size: 16),
+                                label: Text(mode.label),
+                              ),
+                          ],
+                          selected: {_membershipMode},
+                          onSelectionChanged: _submitting
+                              ? null
+                              : (selection) => setState(
+                                    () => _membershipMode = selection.first,
+                                  ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _membershipMode.description,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
 

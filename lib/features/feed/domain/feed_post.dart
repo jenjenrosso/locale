@@ -41,12 +41,17 @@ abstract class FeedPost with _$FeedPost {
     String? businessMapsUrl,
     String? businessInstagramHandle,
     String? businessAddress,
+    @Default('public') String audience,
   }) = _FeedPost;
 
   factory FeedPost.fromJson(Map<String, dynamic> json) =>
       _$FeedPostFromJson(json);
 
   PostType get postType => PostType.fromValue(type);
+
+  PostAudience get audienceEnum => PostAudience.fromValue(audience);
+
+  bool get isMembersOnly => audienceEnum == PostAudience.members;
 
   BusinessCategory get categoryEnum =>
       BusinessCategory.fromValue(businessCategory);

@@ -88,6 +88,19 @@ final selectedEventTopicFilterProvider =
   EventTopicFilterNotifier.new,
 );
 
+class AnnouncementAudienceFilterNotifier
+    extends Notifier<AnnouncementAudienceFilter> {
+  @override
+  AnnouncementAudienceFilter build() => AnnouncementAudienceFilter.all;
+
+  void select(AnnouncementAudienceFilter filter) => state = filter;
+}
+
+final selectedAnnouncementAudienceFilterProvider = NotifierProvider<
+    AnnouncementAudienceFilterNotifier, AnnouncementAudienceFilter>(
+  AnnouncementAudienceFilterNotifier.new,
+);
+
 class WorkTypeFilterNotifier extends Notifier<WorkType?> {
   @override
   WorkType? build() => null;
@@ -157,6 +170,11 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
       return const FeedListState(items: [], page: 0, hasMore: false);
     }
 
+    if (postType == PostType.announcement) {
+      // Giriş/çıkış yapıldığında üyelere özel duyurular otomatik yenilenir.
+      ref.watch(currentAuthUserProvider);
+    }
+
     final district = ref.watch(selectedDistrictProvider);
     final businessCategory = ref.watch(selectedBusinessCategoryProvider);
     final eventDateFilter = postType == PostType.event
@@ -168,6 +186,9 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
     final eventTopicFilter = postType == PostType.event
         ? ref.watch(selectedEventTopicFilterProvider)
         : null;
+    final announcementAudienceFilter = postType == PostType.announcement
+        ? ref.watch(selectedAnnouncementAudienceFilterProvider)
+        : AnnouncementAudienceFilter.all;
     final workType = postType == PostType.job
         ? ref.watch(selectedWorkTypeFilterProvider)
         : null;
@@ -182,6 +203,7 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
       eventDateFilter: eventDateFilter,
       eventPriceFilter: eventPriceFilter,
       eventTopicFilter: eventTopicFilter,
+      announcementAudienceFilter: announcementAudienceFilter,
       workType: workType,
       searchQuery: searchQuery,
       page: 0,
@@ -223,6 +245,9 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
             eventTopicFilter: postType == PostType.event
                 ? ref.read(selectedEventTopicFilterProvider)
                 : null,
+            announcementAudienceFilter: postType == PostType.announcement
+                ? ref.read(selectedAnnouncementAudienceFilterProvider)
+                : AnnouncementAudienceFilter.all,
             workType: postType == PostType.job
                 ? ref.read(selectedWorkTypeFilterProvider)
                 : null,

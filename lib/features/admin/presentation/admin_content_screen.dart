@@ -60,6 +60,7 @@ enum _AdminPostFilter {
   all('Tümü'),
   campaign('Kampanya'),
   event('Etkinlik'),
+  announcement('Duyuru'),
   autoSynced('Otomatik');
 
   const _AdminPostFilter(this.label);
@@ -89,6 +90,7 @@ class _ActivePostsTabState extends ConsumerState<_ActivePostsTab> {
         _AdminPostFilter.all => true,
         _AdminPostFilter.campaign => p.postType == PostType.campaign,
         _AdminPostFilter.event => p.postType == PostType.event,
+        _AdminPostFilter.announcement => p.postType == PostType.announcement,
         _AdminPostFilter.autoSynced => _isAutoSynced(p),
       };
       if (!typeMatch) return false;

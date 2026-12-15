@@ -13,6 +13,7 @@ import '../features/business/presentation/business_dashboard_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
 import '../features/business/presentation/business_qr_poster_screen.dart';
 import '../features/business/presentation/business_store_screen.dart';
+import '../features/business/presentation/communities_directory_screen.dart';
 import '../features/business/presentation/post_editor_screen.dart';
 import '../features/business/presentation/qr_checkin_scanner_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
@@ -197,6 +198,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             businessId: id,
             checkinToken: checkinToken,
           );
+        },
+      ),
+      GoRoute(
+        path: '/communities',
+        builder: (context, state) {
+          final mine = state.uri.queryParameters['mine'] == '1';
+          return CommunitiesDirectoryScreen(initialOnlyMine: mine);
         },
       ),
       GoRoute(

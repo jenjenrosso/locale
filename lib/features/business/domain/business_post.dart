@@ -29,6 +29,7 @@ abstract class BusinessPost with _$BusinessPost {
     @Default(0) int callClickCount,
     @Default(0) int directionsClickCount,
     @Default(0) int shareCount,
+    @Default('public') String audience,
     required DateTime createdAt,
   }) = _BusinessPost;
 
@@ -36,6 +37,8 @@ abstract class BusinessPost with _$BusinessPost {
       _$BusinessPostFromJson(json);
 
   PostType get postType => PostType.fromValue(type);
+  PostAudience get audienceEnum => PostAudience.fromValue(audience);
+  bool get isMembersOnly => audienceEnum == PostAudience.members;
 
   bool get isRemoved => status == 'removed';
   bool get isClosed => status == 'closed';

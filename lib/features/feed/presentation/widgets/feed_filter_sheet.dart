@@ -41,6 +41,8 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
   EventDateFilter _eventDate = EventDateFilter.all;
   EventPriceFilter _eventPrice = EventPriceFilter.all;
   EventTopicFilter? _eventTopic;
+  AnnouncementAudienceFilter _announcementAudience =
+      AnnouncementAudienceFilter.all;
   WorkType? _workType;
   bool _sortNearest = false;
 
@@ -52,6 +54,8 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
     _eventDate = ref.read(selectedEventDateFilterProvider);
     _eventPrice = ref.read(selectedEventPriceFilterProvider);
     _eventTopic = ref.read(selectedEventTopicFilterProvider);
+    _announcementAudience =
+        ref.read(selectedAnnouncementAudienceFilterProvider);
     _workType = ref.read(selectedWorkTypeFilterProvider);
     _sortNearest = ref.read(sortByNearestProvider);
   }
@@ -65,6 +69,8 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
       if (_eventDate != EventDateFilter.all) count++;
       if (_eventPrice != EventPriceFilter.all) count++;
       if (_eventTopic != null) count++;
+    } else if (widget.postType == PostType.announcement) {
+      if (_announcementAudience != AnnouncementAudienceFilter.all) count++;
     } else if (widget.postType == PostType.job) {
       if (_workType != null) count++;
     }
@@ -80,6 +86,8 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
         _eventDate = EventDateFilter.all;
         _eventPrice = EventPriceFilter.all;
         _eventTopic = null;
+      } else if (widget.postType == PostType.announcement) {
+        _announcementAudience = AnnouncementAudienceFilter.all;
       } else if (widget.postType == PostType.job) {
         _workType = null;
       }
@@ -110,6 +118,10 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
       ref.read(selectedEventDateFilterProvider.notifier).select(_eventDate);
       ref.read(selectedEventPriceFilterProvider.notifier).select(_eventPrice);
       ref.read(selectedEventTopicFilterProvider.notifier).select(_eventTopic);
+    } else if (widget.postType == PostType.announcement) {
+      ref
+          .read(selectedAnnouncementAudienceFilterProvider.notifier)
+          .select(_announcementAudience);
     } else if (widget.postType == PostType.job) {
       ref.read(selectedWorkTypeFilterProvider.notifier).select(_workType);
     }
@@ -252,6 +264,29 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
                               () => _eventTopic =
                                   _eventTopic == topic ? null : topic,
                             ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+
+                  // 1.5 Duyurular: Hedef Kitle
+                  if (widget.postType == PostType.announcement) ...[
+                    const _SectionTitle(
+                      icon: Icons.groups_outlined,
+                      title: 'Hedef Kitle',
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final af in AnnouncementAudienceFilter.values)
+                          ChoiceChip(
+                            label: Text(af.label),
+                            selected: _announcementAudience == af,
+                            onSelected: (_) =>
+                                setState(() => _announcementAudience = af),
                           ),
                       ],
                     ),

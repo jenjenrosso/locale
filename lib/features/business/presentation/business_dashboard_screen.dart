@@ -588,6 +588,13 @@ class _DashboardPostCard extends StatelessWidget {
                         backgroundColor: accent.withValues(alpha: 0.12),
                         foregroundColor: accent,
                       ),
+                      if (post.isMembersOnly)
+                        const StatusPill(
+                          label: 'Sadece Üyelere',
+                          icon: Icons.lock_person_outlined,
+                          backgroundColor: Color(0xFFE0F2FE),
+                          foregroundColor: Color(0xFF075985),
+                        ),
                       StatusPill(
                         label: statusPill.label,
                         backgroundColor: statusPill.bg,

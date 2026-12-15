@@ -49,6 +49,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
   final _salaryController = TextEditingController();
 
   PostType _postType = PostType.campaign;
+  PostAudience _audience = PostAudience.public;
   String? _district;
   bool _eventIsFree = true;
   WorkType _workType = WorkType.partTime;
@@ -86,6 +87,8 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
     return switch (type) {
       PostType.campaign => DateTime(now.year, now.month, now.day, 23, 59)
           .add(const Duration(days: 7)),
+      PostType.announcement => DateTime(now.year, now.month, now.day, 23, 59)
+          .add(const Duration(days: 14)),
       PostType.job => DateTime(now.year, now.month, now.day, 23, 59)
           .add(const Duration(days: 14)),
       PostType.event => now.add(const Duration(days: 3, hours: 6)),
@@ -99,6 +102,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
     final source = widget.args?.editPost ?? widget.args?.duplicateFrom;
     if (source != null) {
       _postType = source.postType;
+      _audience = source.audienceEnum;
       _titleController.text = source.title;
       _descriptionController.text = source.description;
       _district = districts.contains(source.district)
@@ -292,6 +296,8 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
         if (_eventMapsUrlController.text.trim().isNotEmpty) {
           meta['location_maps_url'] = _eventMapsUrlController.text.trim();
         }
+      case PostType.announcement:
+        break;
       case PostType.job:
         meta['work_type'] = _workType.value;
         if (_salaryController.text.trim().isNotEmpty) {
@@ -320,6 +326,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
           eventStartAt: _postType == PostType.event ? _eventStartAt : null,
           imageUrl: imageUrl,
           meta: meta,
+          audience: _postType == PostType.announcement ? _audience : null,
         );
       } else {
         await repo.createPost(
@@ -333,6 +340,9 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
           eventStartAt: _postType == PostType.event ? _eventStartAt : null,
           imageUrl: imageUrl,
           meta: meta,
+          audience: _postType == PostType.announcement
+              ? _audience
+              : PostAudience.public,
         );
       }
 
@@ -577,6 +587,8 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                     hintText: switch (_postType) {
                       PostType.campaign => 'Örn. Öğrencilere Filtre Kahve %25 İndirimli',
                       PostType.event => 'Örn. Cumartesi Akustik Konser Gecesi',
+                      PostType.announcement =>
+                        'Örn. Kış Dönemi Pilates Kayıtları Başladı',
                       PostType.job => 'Örn. Part-Time Barista Aranıyor',
                     },
                   ),
@@ -594,9 +606,11 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                   enabled: !_submitting,
                   maxLength: 2000,
                   maxLines: 5,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Açıklama *',
-                    hintText: 'Koşullar, saatler ve başvuru/katılım detaylarını yazın...',
+                    hintText: _postType == PostType.announcement
+                        ? 'Duyuru detayları, kayıt/katılım bilgileri veya üyelere özel notları yazın...'
+                        : 'Koşullar, saatler ve başvuru/katılım detaylarını yazın...',
                     alignLabelWithHint: true,
                   ),
                   validator: (v) => Validators.requiredText(
@@ -638,6 +652,67 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                   _DatePickerTile(
                     icon: Icons.event_available_outlined,
                     label: 'Kampanya Bitiş Tarihi (En fazla 14 gün) *',
+                    valueText: DateFormatters.formatDate(_expiresAt),
+                    onTap: _submitting ? null : _pickExpiryDate,
+                  ),
+                ],
+
+                if (_postType == PostType.announcement) ...[
+                  Card(
+                    color: const Color(0xFFF0F9FF),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                _audience.icon,
+                                size: 18,
+                                color: const Color(0xFF0E7490),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Hedef Kitle *',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          SegmentedButton<PostAudience>(
+                            segments: [
+                              for (final aud in PostAudience.values)
+                                ButtonSegment<PostAudience>(
+                                  value: aud,
+                                  icon: Icon(aud.icon, size: 16),
+                                  label: Text(aud.label),
+                                ),
+                            ],
+                            selected: {_audience},
+                            onSelectionChanged: _submitting
+                                ? null
+                                : (selection) => setState(
+                                      () => _audience = selection.first,
+                                    ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _audience.description,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DatePickerTile(
+                    icon: Icons.event_available_outlined,
+                    label: 'Duyuru Bitiş Tarihi (En fazla 30 gün) *',
                     valueText: DateFormatters.formatDate(_expiresAt),
                     onTap: _submitting ? null : _pickExpiryDate,
                   ),

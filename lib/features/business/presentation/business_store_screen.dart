@@ -6,19 +6,22 @@ import '../../../app/app_mode_provider.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
+import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/business.dart';
 import '../domain/business_post.dart';
+import '../domain/community_member.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
 
 /// Locale Kurumsal modundaki zenginleştirilmiş "Mağazam" ekranı:
 /// - Kurumsal kimlik & önizleme / düzenleme
 /// - Profil doluluk ve kalite skoru (eksik alan rehberi)
-/// - Hızlı ilan şablonları (Kampanya / Etkinlik / İş İlanı)
+/// - Doğrulanmış QR afişi & Topluluk üyeleri / katılım talebi yönetimi
+/// - Hızlı ilan şablonları (Kampanya / Etkinlik / Duyuru)
 /// - Toplam performans, iletişim kanalı dağılımı ve en çok ilgi gören ilan
 /// - Arayüz geçişleri (Locale Bireysel / Locale Yönetici)
 class BusinessStoreScreen extends ConsumerWidget {
@@ -38,6 +41,7 @@ class BusinessStoreScreen extends ConsumerWidget {
           onRetry: () {
             ref.invalidate(myBusinessProvider);
             ref.invalidate(myBusinessPostsProvider);
+            ref.invalidate(myBusinessMembersProvider);
           },
         ),
         data: (business) {
@@ -76,6 +80,7 @@ class BusinessStoreScreen extends ConsumerWidget {
             onRefresh: () async {
               ref.invalidate(myBusinessProvider);
               ref.invalidate(myBusinessPostsProvider);
+              ref.invalidate(myBusinessMembersProvider);
               await ref.read(myBusinessPostsProvider.future);
             },
             child: ResponsiveCenter(
@@ -226,6 +231,10 @@ class BusinessStoreScreen extends ConsumerWidget {
                       onTap: () => context.push('/business-qr'),
                     ),
                   ),
+
+                  // 2.6 Topluluk Üyeleri, Katılım Kuralı & Onay Talepleri
+                  const SizedBox(height: 14),
+                  _CommunityMembershipManagementCard(business: business),
 
                   // 3. Hızlı İlan Şablonları
                   const SizedBox(height: 18),
@@ -731,3 +740,548 @@ class _StatTile extends StatelessWidget {
     );
   }
 }
+
+/// Topluluk yöneticisinin katılım kuralını (Açık / Onaylı) anında değiştirebildiği
+/// ve bekleyen katılım talepleri ile aktif üyeleri yönetebildiği kart.
+class _CommunityMembershipManagementCard extends ConsumerStatefulWidget {
+  const _CommunityMembershipManagementCard({required this.business});
+
+  final Business business;
+
+  @override
+  ConsumerState<_CommunityMembershipManagementCard> createState() =>
+      _CommunityMembershipManagementCardState();
+}
+
+class _CommunityMembershipManagementCardState
+    extends ConsumerState<_CommunityMembershipManagementCard> {
+  bool _updatingMode = false;
+
+  Future<void> _setMode(MembershipMode mode) async {
+    if (_updatingMode || mode == widget.business.membershipModeEnum) return;
+    setState(() => _updatingMode = true);
+    try {
+      await ref
+          .read(communityMembershipRepositoryProvider)
+          .updateMembershipMode(businessId: widget.business.id, mode: mode);
+      ref.invalidate(myBusinessProvider);
+      ref.invalidate(businessByIdProvider(widget.business.id));
+      ref.invalidate(approvedBusinessesByCityProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            mode == MembershipMode.approval
+                ? 'Katılım kuralı "Yönetici Onaylı" olarak güncellendi.'
+                : 'Katılım kuralı "Açık Katılım" olarak güncellendi.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ayar güncellenemedi: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _updatingMode = false);
+    }
+  }
+
+  void _openManagerSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _CommunityMembersManagerSheet(business: widget.business),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final members =
+        ref.watch(myBusinessMembersProvider).asData?.value ??
+            const <CommunityMember>[];
+    final activeCount = members.where((m) => m.isActive).length;
+    final pendingCount = members.where((m) => m.isPending).length;
+    final mode = widget.business.membershipModeEnum;
+    final theme = Theme.of(context);
+
+    return Card(
+      color: const Color(0xFFF0F9FF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: AppTheme.announcementAccent.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.announcementAccent,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.groups_2_outlined,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Topluluk Üyeleri & Talepler',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          StatusPill(
+                            label: '$activeCount aktif üye',
+                            backgroundColor: Colors.white,
+                            foregroundColor: AppTheme.announcementAccent,
+                          ),
+                          if (pendingCount > 0)
+                            StatusPill(
+                              label: '$pendingCount onay bekliyor',
+                              icon: Icons.hourglass_top_rounded,
+                              backgroundColor: const Color(0xFFFCF1DA),
+                              foregroundColor: const Color(0xFF9A6406),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<MembershipMode>(
+                segments: [
+                  for (final m in MembershipMode.values)
+                    ButtonSegment<MembershipMode>(
+                      value: m,
+                      icon: Icon(m.icon, size: 15),
+                      label: Text(m.label),
+                    ),
+                ],
+                selected: {mode},
+                onSelectionChanged: _updatingMode
+                    ? null
+                    : (selection) => _setMode(selection.first),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              mode.description,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: _openManagerSheet,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.announcementAccent,
+                  minimumSize: const Size(0, 42),
+                ),
+                icon: const Icon(Icons.manage_accounts_outlined, size: 18),
+                label: Text(
+                  pendingCount > 0
+                      ? 'Bekleyen Talepleri & Üyeleri Yönet ($pendingCount)'
+                      : 'Üye Listesini Yönet',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityMembersManagerSheet extends ConsumerStatefulWidget {
+  const _CommunityMembersManagerSheet({required this.business});
+
+  final Business business;
+
+  @override
+  ConsumerState<_CommunityMembersManagerSheet> createState() =>
+      _CommunityMembersManagerSheetState();
+}
+
+class _CommunityMembersManagerSheetState
+    extends ConsumerState<_CommunityMembersManagerSheet> {
+  final Set<String> _busyUserIds = <String>{};
+
+  Future<void> _approve(CommunityMember member) async {
+    if (_busyUserIds.contains(member.userId)) return;
+    setState(() => _busyUserIds.add(member.userId));
+    try {
+      await ref.read(communityMembershipRepositoryProvider).approveMember(
+            businessId: widget.business.id,
+            userId: member.userId,
+          );
+      ref.invalidate(myBusinessMembersProvider);
+      ref.invalidate(businessMemberCountProvider(widget.business.id));
+      ref.invalidate(cityBusinessMemberCountsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${member.fullName} topluluğa onaylandı.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Onaylanamadı: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyUserIds.remove(member.userId));
+    }
+  }
+
+  Future<void> _reject(CommunityMember member) async {
+    if (_busyUserIds.contains(member.userId)) return;
+    setState(() => _busyUserIds.add(member.userId));
+    try {
+      await ref.read(communityMembershipRepositoryProvider).rejectRequest(
+            businessId: widget.business.id,
+            userId: member.userId,
+          );
+      ref.invalidate(myBusinessMembersProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${member.fullName} talebi reddedildi.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Reddedilemedi: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyUserIds.remove(member.userId));
+    }
+  }
+
+  Future<void> _remove(CommunityMember member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Üyeyi Çıkar'),
+        content: Text(
+          '${member.fullName} topluluktan çıkarılacak ve artık üyelere özel duyuruları göremeyecek. Devam edilsin mi?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Çıkar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyUserIds.add(member.userId));
+    try {
+      await ref.read(communityMembershipRepositoryProvider).removeMember(
+            businessId: widget.business.id,
+            userId: member.userId,
+          );
+      ref.invalidate(myBusinessMembersProvider);
+      ref.invalidate(businessMemberCountProvider(widget.business.id));
+      ref.invalidate(cityBusinessMemberCountsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${member.fullName} topluluktan çıkarıldı.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Çıkarılamadı: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyUserIds.remove(member.userId));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final membersAsync = ref.watch(myBusinessMembersProvider);
+    final theme = Theme.of(context);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.groups_2_outlined,
+                  color: AppTheme.announcementAccent,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${widget.business.name} — Üyeler',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Yenile',
+                  onPressed: () => ref.invalidate(myBusinessMembersProvider),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: membersAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Üye listesi yüklenemedi: $e'),
+              ),
+              data: (members) {
+                final pending = members.where((m) => m.isPending).toList();
+                final active = members.where((m) => m.isActive).toList();
+
+                if (pending.isEmpty && active.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.group_add_outlined,
+                          size: 44,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Henüz üye veya katılım talebi yok',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Kullanıcılar Duyurular > Kayıtlı Topluluklar ekranından veya profilinden topluluğuna katılabilir.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                  shrinkWrap: true,
+                  children: [
+                    if (pending.isNotEmpty) ...[
+                      Text(
+                        'Onay Bekleyen Talepler (${pending.length})',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF9A6406),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final m in pending) ...[
+                        Card(
+                          color: const Color(0xFFFFFBEB),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: const Color(0xFFFCF1DA),
+                                      child: Text(
+                                        m.fullName.characters.first
+                                            .toUpperCase(),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF9A6406),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            m.fullName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${m.email ?? ''} • ${DateFormatters.formatDate(m.joinedAt)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed:
+                                            _busyUserIds.contains(m.userId)
+                                                ? null
+                                                : () => _reject(m),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 38),
+                                          foregroundColor:
+                                              theme.colorScheme.error,
+                                        ),
+                                        child: const Text('Reddet'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed:
+                                            _busyUserIds.contains(m.userId)
+                                                ? null
+                                                : () => _approve(m),
+                                        style: FilledButton.styleFrom(
+                                          minimumSize: const Size(0, 38),
+                                          backgroundColor:
+                                              const Color(0xFF0F7A43),
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        child: const Text('Onayla'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      'Aktif Üyeler (${active.length})',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (active.isEmpty)
+                      Text(
+                        'Henüz onaylı aktif üye bulunmuyor.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    else
+                      for (final m in active)
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: AppTheme.announcementAccent
+                                  .withValues(alpha: 0.14),
+                              child: Text(
+                                m.fullName.characters.first.toUpperCase(),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.announcementAccent,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              m.fullName,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              'Katılım: ${DateFormatters.formatDate(m.joinedAt)}',
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Üyeyi çıkar',
+                              onPressed: _busyUserIds.contains(m.userId)
+                                  ? null
+                                  : () => _remove(m),
+                              icon: Icon(
+                                Icons.person_remove_outlined,
+                                color: theme.colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

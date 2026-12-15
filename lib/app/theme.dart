@@ -20,12 +20,14 @@ abstract final class AppTheme {
   // İlan türlerine özel yüksek kontrastlı vurgu renkleri
   static const Color campaignAccent = Color(0xFFC2511A);
   static const Color eventAccent = Color(0xFF5B3FA8);
+  static const Color announcementAccent = Color(0xFF0E7490);
   static const Color jobAccent = Color(0xFF1A6E52);
 
   static Color accentForPostType(PostType type) {
     return switch (type) {
       PostType.campaign => campaignAccent,
       PostType.event => eventAccent,
+      PostType.announcement => announcementAccent,
       PostType.job => jobAccent,
     };
   }

@@ -251,6 +251,10 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
           .read(selectedEventPriceFilterProvider.notifier)
           .select(EventPriceFilter.all);
       ref.read(selectedEventTopicFilterProvider.notifier).select(null);
+    } else if (widget.postType == PostType.announcement) {
+      ref
+          .read(selectedAnnouncementAudienceFilterProvider.notifier)
+          .select(AnnouncementAudienceFilter.all);
     }
   }
 
@@ -266,6 +270,11 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
         return true;
       }
       if (ref.watch(selectedEventTopicFilterProvider) != null) return true;
+    } else if (widget.postType == PostType.announcement) {
+      if (ref.watch(selectedAnnouncementAudienceFilterProvider) !=
+          AnnouncementAudienceFilter.all) {
+        return true;
+      }
     }
     return false;
   }
@@ -303,6 +312,8 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
       children: [
         const _FeedSearchBar(),
         _FeedFilterBar(postType: widget.postType),
+        if (widget.postType == PostType.announcement)
+          const _CommunitiesDirectoryBanner(),
         Expanded(
           child: feedAsync.when(
             loading: () => const FeedLoadingSkeleton(),
@@ -428,7 +439,7 @@ class _FeedSearchBarState extends ConsumerState<_FeedSearchBar> {
         onChanged: _onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: 'Etkinlik, kafe, konser veya ilçe ara...',
+          hintText: 'Kampanya, etkinlik, duyuru veya topluluk ara...',
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
           suffixIcon: _controller.text.isNotEmpty
               ? IconButton(
@@ -453,6 +464,77 @@ class _FeedSearchBarState extends ConsumerState<_FeedSearchBar> {
   }
 }
 
+/// Duyurular sekmesinin üstünde şehirdeki kayıtlı topluluklara hızlı erişim kartı.
+class _CommunitiesDirectoryBanner extends StatelessWidget {
+  const _CommunitiesDirectoryBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        color: const Color(0xFFF0F9FF),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: const Color(0xFF0E7490).withValues(alpha: 0.28),
+          ),
+        ),
+        child: InkWell(
+          onTap: () => context.push('/communities'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E7490).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.groups_2_outlined,
+                    size: 20,
+                    color: Color(0xFF0E7490),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Kayıtlı Topluluklar & Kulüpler',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF0C4A6E),
+                        ),
+                      ),
+                      Text(
+                        'Toplulukları incele, tek tıkla katıl veya üyelik talebi gönder',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF0369A1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF0E7490),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Tüm sekmelerde sabit sol "Filtrele" butonu + yanında yalnızca aktif
 /// (seçilmiş) filtrelerin tek tıkla silinebilir hapları.
 class _FeedFilterBar extends ConsumerWidget {
@@ -468,6 +550,8 @@ class _FeedFilterBar extends ConsumerWidget {
     final eventDate = ref.watch(selectedEventDateFilterProvider);
     final eventPrice = ref.watch(selectedEventPriceFilterProvider);
     final eventTopic = ref.watch(selectedEventTopicFilterProvider);
+    final announcementAudience =
+        ref.watch(selectedAnnouncementAudienceFilterProvider);
     final sortNearest = ref.watch(sortByNearestProvider);
 
     final activeChips = <Widget>[];
@@ -480,6 +564,24 @@ class _FeedFilterBar extends ConsumerWidget {
           selected: true,
           onDeleted: () =>
               ref.read(sortByNearestProvider.notifier).setEnabled(false),
+        ),
+      );
+    }
+    if (postType == PostType.announcement &&
+        announcementAudience != AnnouncementAudienceFilter.all) {
+      activeChips.add(
+        InputChip(
+          avatar: Icon(
+            announcementAudience == AnnouncementAudienceFilter.membersOnly
+                ? Icons.lock_person_outlined
+                : Icons.public_rounded,
+            size: 15,
+          ),
+          label: Text(announcementAudience.label),
+          selected: true,
+          onDeleted: () => ref
+              .read(selectedAnnouncementAudienceFilterProvider.notifier)
+              .select(AnnouncementAudienceFilter.all),
         ),
       );
     }

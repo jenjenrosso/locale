@@ -29,6 +29,19 @@ class BusinessRepository {
     return Business.fromJson(Map<String, dynamic>.from(row));
   }
 
+  Future<List<Business>> fetchApprovedBusinessesByCity(String cityId) async {
+    final rows = await _client
+        .from('businesses')
+        .select()
+        .eq('city_id', cityId)
+        .eq('verification_status', 'approved')
+        .order('created_at', ascending: false);
+
+    return (rows as List<dynamic>)
+        .map((row) => Business.fromJson(Map<String, dynamic>.from(row as Map)))
+        .toList();
+  }
+
   Future<Business> submitApplication({
     required String ownerUserId,
     required String cityId,
@@ -42,6 +55,7 @@ class BusinessRepository {
     String? instagramHandle,
     String? address,
     String? logoUrl,
+    MembershipMode? membershipMode,
   }) async {
     final payload = <String, dynamic>{
       'owner_user_id': ownerUserId,
@@ -56,6 +70,8 @@ class BusinessRepository {
       'instagram_handle': _cleanInstagram(instagramHandle),
       'address': _nullable(address),
       'logo_url': _nullable(logoUrl),
+      if (membershipMode != null && membershipMode != MembershipMode.open)
+        'membership_mode': membershipMode.value,
     };
 
     final row = await _client
@@ -79,6 +95,7 @@ class BusinessRepository {
     String? instagramHandle,
     String? address,
     String? logoUrl,
+    MembershipMode? membershipMode,
   }) async {
     final payload = <String, dynamic>{
       'district': district,
@@ -91,6 +108,7 @@ class BusinessRepository {
       'instagram_handle': _cleanInstagram(instagramHandle),
       'address': _nullable(address),
       'logo_url': _nullable(logoUrl),
+      if (membershipMode != null) 'membership_mode': membershipMode.value,
     };
 
     final row = await _client
@@ -129,6 +147,7 @@ class BusinessRepository {
     DateTime? eventStartAt,
     String? imageUrl,
     Map<String, dynamic> meta = const {},
+    PostAudience audience = PostAudience.public,
   }) async {
     final payload = <String, dynamic>{
       'business_id': businessId,
@@ -142,6 +161,8 @@ class BusinessRepository {
       'expires_at': expiresAt.toUtc().toIso8601String(),
       'event_start_at': eventStartAt?.toUtc().toIso8601String(),
       'meta': meta,
+      if (type == PostType.announcement || audience == PostAudience.members)
+        'audience': audience.value,
     };
 
     final row = await _client.from('posts').insert(payload).select().single();
@@ -157,6 +178,7 @@ class BusinessRepository {
     DateTime? eventStartAt,
     String? imageUrl,
     Map<String, dynamic> meta = const {},
+    PostAudience? audience,
   }) async {
     final payload = <String, dynamic>{
       'district': district,
@@ -166,6 +188,7 @@ class BusinessRepository {
       'expires_at': expiresAt.toUtc().toIso8601String(),
       'event_start_at': eventStartAt?.toUtc().toIso8601String(),
       'meta': meta,
+      if (audience != null) 'audience': audience.value,
     };
 
     final row = await _client

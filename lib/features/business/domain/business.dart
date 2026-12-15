@@ -24,6 +24,7 @@ abstract class Business with _$Business {
     String? instagramHandle,
     String? address,
     @Default('pending') String verificationStatus,
+    @Default('open') String membershipMode,
     String? rejectionReason,
     DateTime? approvedAt,
     required DateTime createdAt,
@@ -33,8 +34,12 @@ abstract class Business with _$Business {
       _$BusinessFromJson(json);
 
   BusinessCategory get categoryEnum => BusinessCategory.fromValue(category);
+  MembershipMode get membershipModeEnum =>
+      MembershipMode.fromValue(membershipMode);
 
   bool get isApproved => verificationStatus == 'approved';
   bool get isPending => verificationStatus == 'pending';
   bool get isRejected => verificationStatus == 'rejected';
+  bool get requiresApprovalToJoin =>
+      membershipModeEnum == MembershipMode.approval;
 }

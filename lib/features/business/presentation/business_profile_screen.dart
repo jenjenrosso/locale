@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
@@ -38,6 +39,7 @@ class BusinessProfileScreen extends ConsumerStatefulWidget {
 
 class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
   bool _handledCheckinLink = false;
+  bool _membershipBusy = false;
 
   void _maybeTriggerCheckinFromLink(Business business) {
     final token = widget.checkinToken?.trim();
@@ -54,6 +56,89 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
     });
   }
 
+  Future<void> _onJoinOrRequest(Business business) async {
+    if (ref.read(currentAuthUserProvider) == null) {
+      await showAuthSheet(
+        context,
+        message:
+            'Topluluğa katılmak ve üyelere özel duyuruları görmek için önce giriş yapmalısın.',
+      );
+      return;
+    }
+    if (_membershipBusy) return;
+    setState(() => _membershipBusy = true);
+    try {
+      final resultStatus = await ref
+          .read(myCommunityMembershipsProvider.notifier)
+          .join(business.id);
+      if (!mounted) return;
+      final msg = resultStatus == CommunityMembershipStatus.pending
+          ? 'Katılım talebin gönderildi! Yönetici onayladığında üyelere özel duyuruları görebileceksin.'
+          : '"${business.name}" topluluğuna katıldın! Artık üyelere özel duyurulara da erişebilirsin.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('İşlem başarısız: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _membershipBusy = false);
+    }
+  }
+
+  Future<void> _onLeaveOrCancel(
+    Business business,
+    CommunityMembershipStatus currentStatus,
+  ) async {
+    final isPending = currentStatus == CommunityMembershipStatus.pending;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isPending ? 'Talebi İptal Et' : 'Topluluktan Ayrıl'),
+        content: Text(
+          isPending
+              ? '"${business.name}" için gönderdiğin katılım talebini geri çekmek istiyor musun?'
+              : '"${business.name}" topluluğundan ayrılmak istiyor musun? Ayrıldığında üyelere özel duyuruları göremeyeceksin.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(isPending ? 'Talebi İptal Et' : 'Ayrıl'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _membershipBusy = true);
+    try {
+      await ref
+          .read(myCommunityMembershipsProvider.notifier)
+          .leave(business.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isPending
+                ? 'Katılım talebin iptal edildi.'
+                : '"${business.name}" topluluğundan ayrıldın.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('İşlem başarısız: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _membershipBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final businessAsync = ref.watch(businessByIdProvider(widget.businessId));
@@ -61,10 +146,21 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
         ref.watch(businessActivePostsProvider(widget.businessId));
     final ratingAsync =
         ref.watch(businessRatingSummaryProvider(widget.businessId));
-    final followedIds =
-        ref.watch(followedBusinessIdsProvider).asData?.value ?? <String>{};
-    final isFollowing = followedIds.contains(widget.businessId);
+    final memberCount =
+        ref.watch(businessMemberCountProvider(widget.businessId)).asData?.value ??
+            0;
+    final membersOnlyPostCount = ref
+            .watch(businessMembersOnlyPostCountProvider(widget.businessId))
+            .asData
+            ?.value ??
+        0;
+    final memberships =
+        ref.watch(myCommunityMembershipsProvider).asData?.value ??
+            const <String, CommunityMembershipStatus>{};
+    final membershipStatus =
+        memberships[widget.businessId] ?? CommunityMembershipStatus.none;
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
+    final currentUserId = ref.watch(currentAuthUserProvider)?.id;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kurumsal Profil')),
@@ -75,6 +171,7 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
             ref.invalidate(businessByIdProvider(widget.businessId));
             ref.invalidate(businessActivePostsProvider(widget.businessId));
             ref.invalidate(businessRatingSummaryProvider(widget.businessId));
+            ref.invalidate(businessMemberCountProvider(widget.businessId));
           },
         ),
         data: (business) {
@@ -88,11 +185,21 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
 
           _maybeTriggerCheckinFromLink(business);
 
+          final isOwner = currentUserId != null &&
+              business.ownerUserId == currentUserId;
+          final isActiveMember =
+              isOwner || membershipStatus == CommunityMembershipStatus.active;
+
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(businessByIdProvider(widget.businessId));
               ref.invalidate(businessActivePostsProvider(widget.businessId));
               ref.invalidate(businessRatingSummaryProvider(widget.businessId));
+              ref.invalidate(businessMemberCountProvider(widget.businessId));
+              ref.invalidate(
+                businessMembersOnlyPostCountProvider(widget.businessId),
+              );
+              ref.invalidate(myCommunityMembershipsProvider);
             },
             child: ResponsiveCenter(
               child: ListView(
@@ -100,20 +207,13 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
                 children: [
                   _BusinessHeaderCard(
                     business: business,
-                    isFollowing: isFollowing,
-                    onToggleFollow: () async {
-                      if (ref.read(currentAuthUserProvider) == null) {
-                        await showAuthSheet(
-                          context,
-                          message:
-                              'Mekânları takip etmek için önce giriş yapmalısın.',
-                        );
-                        return;
-                      }
-                      await ref
-                          .read(followedBusinessIdsProvider.notifier)
-                          .toggle(business.id);
-                    },
+                    memberCount: memberCount,
+                    membershipStatus: membershipStatus,
+                    isOwner: isOwner,
+                    membershipBusy: _membershipBusy,
+                    onJoin: () => _onJoinOrRequest(business),
+                    onLeaveOrCancel: () =>
+                        _onLeaveOrCancel(business, membershipStatus),
                   ),
                   const SizedBox(height: 14),
                   _VerifiedRatingSummaryCard(
@@ -121,9 +221,19 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
                         ratingAsync.asData?.value ?? BusinessRatingSummary.empty,
                     onScanQr: () => context.push('/qr-scan'),
                   ),
+                  if (!isActiveMember && membersOnlyPostCount > 0) ...[
+                    const SizedBox(height: 14),
+                    _MembersOnlyTeaserCard(
+                      business: business,
+                      lockedCount: membersOnlyPostCount,
+                      status: membershipStatus,
+                      busy: _membershipBusy,
+                      onJoin: () => _onJoinOrRequest(business),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   Text(
-                    'Yayındaki İlanlar',
+                    'Yayındaki İlanlar & Duyurular',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -143,9 +253,9 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
                       if (posts.isEmpty) {
                         return const EmptyStateView(
                           icon: Icons.campaign_outlined,
-                          title: 'Aktif ilan bulunmuyor',
+                          title: 'Aktif içerik bulunmuyor',
                           subtitle:
-                              'Bu işletmenin şu anda yayında olan bir kampanya veya etkinliği yok.',
+                              'Bu profilin şu anda herkese açık bir kampanya, etkinlik veya duyurusu yok.',
                         );
                       }
                       return Column(
@@ -180,6 +290,98 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _MembersOnlyTeaserCard extends StatelessWidget {
+  const _MembersOnlyTeaserCard({
+    required this.business,
+    required this.lockedCount,
+    required this.status,
+    required this.busy,
+    required this.onJoin,
+  });
+
+  final Business business;
+  final int lockedCount;
+  final CommunityMembershipStatus status;
+  final bool busy;
+  final VoidCallback onJoin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isPending = status == CommunityMembershipStatus.pending;
+
+    return Card(
+      color: const Color(0xFFF0F9FF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: AppTheme.announcementAccent.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.announcementAccent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.lock_person_outlined,
+                color: AppTheme.announcementAccent,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$lockedCount üyelere özel duyuru var',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0C4A6E),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isPending
+                        ? 'Katılım talebin yönetici onayında. Onaylandığında bu duyurular açılacak.'
+                        : business.requiresApprovalToJoin
+                            ? 'Katılım talebi gönderip onaylandıktan sonra görebilirsin.'
+                            : 'Topluluğa katılarak sadece üyelere açık duyuruları hemen gör.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF0369A1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!isPending && status != CommunityMembershipStatus.removed) ...[
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: busy ? null : onJoin,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.announcementAccent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(
+                  business.requiresApprovalToJoin ? 'Talep Et' : 'Katıl',
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -323,13 +525,91 @@ class _VerifiedRatingSummaryCard extends StatelessWidget {
 class _BusinessHeaderCard extends StatelessWidget {
   const _BusinessHeaderCard({
     required this.business,
-    required this.isFollowing,
-    required this.onToggleFollow,
+    required this.memberCount,
+    required this.membershipStatus,
+    required this.isOwner,
+    required this.membershipBusy,
+    required this.onJoin,
+    required this.onLeaveOrCancel,
   });
 
   final Business business;
-  final bool isFollowing;
-  final VoidCallback onToggleFollow;
+  final int memberCount;
+  final CommunityMembershipStatus membershipStatus;
+  final bool isOwner;
+  final bool membershipBusy;
+  final VoidCallback onJoin;
+  final VoidCallback onLeaveOrCancel;
+
+  Widget _buildMembershipButton() {
+    if (isOwner) {
+      return const StatusPill(
+        label: 'Yönettiğin Profil',
+        icon: Icons.admin_panel_settings_outlined,
+        backgroundColor: Color(0xFFE7F6EC),
+        foregroundColor: Color(0xFF0F7A43),
+      );
+    }
+
+    if (membershipBusy) {
+      return const FilledButton(
+        onPressed: null,
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    switch (membershipStatus) {
+      case CommunityMembershipStatus.active:
+        return FilledButton.tonalIcon(
+          onPressed: onLeaveOrCancel,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFE7F6EC),
+            foregroundColor: const Color(0xFF0F7A43),
+          ),
+          icon: const Icon(Icons.check_circle_rounded, size: 18),
+          label: const Text('Üyesin'),
+        );
+      case CommunityMembershipStatus.pending:
+        return OutlinedButton.icon(
+          onPressed: onLeaveOrCancel,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF9A6406),
+            side: const BorderSide(color: Color(0xFFE8C170)),
+          ),
+          icon: const Icon(Icons.hourglass_top_rounded, size: 18),
+          label: const Text('Onay Bekliyor'),
+        );
+      case CommunityMembershipStatus.removed:
+        return const OutlinedButton(
+          onPressed: null,
+          child: Text('Katılım Kısıtlı'),
+        );
+      case CommunityMembershipStatus.none:
+        final joinLabel = business.requiresApprovalToJoin
+            ? 'Katılım Talebi Gönder'
+            : (business.categoryEnum.isCommunityLike
+                ? 'Topluluğa Katıl'
+                : 'Üye Ol');
+        return FilledButton.icon(
+          onPressed: onJoin,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.announcementAccent,
+            foregroundColor: Colors.white,
+          ),
+          icon: Icon(
+            business.requiresApprovalToJoin
+                ? Icons.how_to_reg_outlined
+                : Icons.group_add_outlined,
+            size: 18,
+          ),
+          label: Text(joinLabel),
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +656,20 @@ class _BusinessHeaderCard extends StatelessWidget {
                                 theme.colorScheme.surfaceContainerHighest,
                             foregroundColor: theme.colorScheme.onSurfaceVariant,
                           ),
+                          StatusPill(
+                            label: '$memberCount üye',
+                            icon: Icons.groups_outlined,
+                            backgroundColor:
+                                theme.colorScheme.surfaceContainerLow,
+                            foregroundColor: theme.colorScheme.onSurface,
+                          ),
+                          if (business.requiresApprovalToJoin)
+                            const StatusPill(
+                              label: 'Onaylı Katılım',
+                              icon: Icons.verified_user_outlined,
+                              backgroundColor: Color(0xFFFCF1DA),
+                              foregroundColor: Color(0xFF9A6406),
+                            ),
                         ],
                       ),
                     ],
@@ -417,19 +711,7 @@ class _BusinessHeaderCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                isFollowing
-                    ? FilledButton.icon(
-                        onPressed: onToggleFollow,
-                        icon: const Icon(Icons.notifications_active_rounded,
-                            size: 18),
-                        label: const Text('Takip Ediliyor'),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: onToggleFollow,
-                        icon: const Icon(Icons.notification_add_outlined,
-                            size: 18),
-                        label: const Text('Takip Et'),
-                      ),
+                _buildMembershipButton(),
                 if (business.whatsappPhone != null &&
                     business.whatsappPhone!.isNotEmpty)
                   FilledButton.tonalIcon(
