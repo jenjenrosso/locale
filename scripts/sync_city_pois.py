@@ -368,19 +368,57 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
     items = payload.get("result") or []
     pois: list[dict[str, Any]] = []
 
+    fallback_centers: dict[str, tuple[float, float]] = {
+        "merkez": (40.1467, 26.4086),
+        "kepez": (40.0972, 26.3736),
+        "biga": (40.2281, 27.2422),
+        "gelibolu": (40.4103, 26.6708),
+        "can": (40.0331, 27.0522),
+        "çan": (40.0331, 27.0522),
+        "ezine": (39.7867, 26.3347),
+        "ayvacik": (39.6011, 26.4047),
+        "ayvacık": (39.6011, 26.4047),
+        "bozcaada": (39.8350, 26.0714),
+        "gokceada": (40.1931, 25.9086),
+        "gökçeada": (40.1931, 25.9086),
+        "bayramic": (39.8114, 26.6111),
+        "bayramiç": (39.8114, 26.6111),
+        "lapseki": (40.3442, 26.6856),
+        "yenice": (39.9308, 27.2583),
+        "eceabat": (40.1836, 26.3578),
+    }
+
     for idx, item in enumerate(items):
         name = title_case_tr(item.get("name"))
         dist = title_case_tr(item.get("dist"))
         address = clean_text(item.get("address"))
         phone = clean_text(item.get("phone"))
         loc = clean_text(item.get("loc"))
-        if not name or "," not in loc:
+        if not name:
             continue
-        lat_s, lng_s = loc.split(",", 1)
-        lat = parse_float(lat_s)
-        lng = parse_float(lng_s)
-        if not valid_canakkale_coord(lat, lng):
-            continue
+
+        lat: float | None = None
+        lng: float | None = None
+        if "," in loc:
+            lat_s, lng_s = loc.split(",", 1)
+            c1 = parse_float(lat_s)
+            c2 = parse_float(lng_s)
+            if valid_canakkale_coord(c1, c2):
+                lat, lng = c1, c2
+            elif valid_canakkale_coord(c2, c1):
+                lat, lng = c2, c1
+
+        if lat is None or lng is None:
+            dist_key = dist.lower().strip()
+            fb = fallback_centers.get(dist_key, (40.1467, 26.4086))
+            # Aynı ilçe merkezinde birden fazla eczane üst üste binmesin diye küçük kaydırma
+            offset = (idx % 5) * 0.0004
+            lat = fb[0] + offset
+            lng = fb[1] + offset
+            print(
+                f"[WARN] duty_pharmacy koordinat eksik/geçersiz ({name} / {dist}); ilçe merkezi kullanıldı.",
+                file=sys.stderr,
+            )
 
         display_name = name if "eczane" in name.lower() else f"{name} Eczanesi"
         sub_parts = [p for p in (dist, phone, address) if p]
@@ -397,7 +435,11 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
             }
         )
 
-    print(f"[OK] duty_pharmacy: {len(pois)} nöbetçi eczane", file=sys.stderr)
+    dists_found = sorted({title_case_tr(i.get("dist")) for i in items if i.get("dist")})
+    print(
+        f"[OK] duty_pharmacy: {len(pois)}/{len(items)} nöbetçi eczane (ilçeler: {', '.join(dists_found)})",
+        file=sys.stderr,
+    )
     return pois
 
 
