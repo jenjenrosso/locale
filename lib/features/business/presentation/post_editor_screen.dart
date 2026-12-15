@@ -468,7 +468,9 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                 const SizedBox(height: 8),
                 SegmentedButton<PostType>(
                   segments: [
-                    for (final type in PostType.values)
+                    for (final type in (_postType == PostType.job
+                        ? PostType.values
+                        : PostType.activeUiTypes))
                       ButtonSegment<PostType>(
                         value: type,
                         icon: Icon(type.icon, size: 18),

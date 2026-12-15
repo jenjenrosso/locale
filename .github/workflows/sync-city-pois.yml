@@ -1,0 +1,47 @@
+name: Aylık Şehir Noktaları (Belediye Açık Veri) Senkronizasyonu
+
+on:
+  schedule:
+    # Her ayın 1'inde Türkiye saatiyle 07:00 (UTC 04:00)
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
+    inputs:
+      push_supabase:
+        description: "Supabase city_pois tablosuna yaz (003_city_pois.sql uygulanmış olmalı)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-city-pois
+  cancel-in-progress: false
+
+jobs:
+  sync-pois:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıkları kur
+        run: pip install --no-cache-dir requests
+
+      - name: Çanakkale Açık Veri noktalarını senkronize et
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          ARGS="--output /tmp/canakkale_pois.json"
+          if [ "${{ inputs.push_supabase }}" = "true" ]; then
+            ARGS="$ARGS --push-supabase"
+          fi
+          python scripts/sync_city_pois.py $ARGS

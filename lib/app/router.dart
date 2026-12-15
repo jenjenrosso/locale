@@ -74,7 +74,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return CitySelectionScreen(allowBack: allowBack);
         },
       ),
-      // 1. LOCALE BİREYSEL SHELL (3 sade sekme: Keşfet · Kaydedilenler · Profil)
+      // 1. LOCALE BİREYSEL SHELL (Sol: Kaydedilenler · Orta: yuvarlak locale Keşfet · Sağ: Profil)
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return _IndividualShellScaffold(navigationShell: navigationShell);
@@ -83,16 +83,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/',
-                builder: (context, state) => const DiscoverScreen(),
+                path: '/saved',
+                builder: (context, state) => const SavedPostsScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/saved',
-                builder: (context, state) => const SavedPostsScreen(),
+                path: '/',
+                builder: (context, state) => const DiscoverScreen(),
               ),
             ],
           ),
@@ -219,6 +219,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// Locale Bireysel alt menüsü:
+/// Sol: Kaydedilenler | Orta: yükseltilmiş yuvarlak bordo `locale` logolu Keşfet | Sağ: Profil.
 class _IndividualShellScaffold extends StatelessWidget {
   const _IndividualShellScaffold({required this.navigationShell});
 
@@ -226,31 +228,180 @@ class _IndividualShellScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final current = navigationShell.currentIndex;
+    final theme = Theme.of(context);
+
+    void go(int index) {
+      navigationShell.goBranch(
+        index,
+        initialLocation: index == current,
+      );
+    }
+
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) {
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore_rounded),
-            label: AppStrings.navDiscover,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            top: BorderSide(
+              color: const Color(0xFFE8E0D8).withValues(alpha: 0.95),
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.bookmark_border_rounded),
-            selectedIcon: Icon(Icons.bookmark_rounded),
-            label: AppStrings.navSaved,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 68,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Row(
+                  children: [
+                    // Sol: Kaydedilenler (branch 0)
+                    Expanded(
+                      child: _IndividualSideNavItem(
+                        icon: current == 0
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        label: AppStrings.navSaved,
+                        selected: current == 0,
+                        onTap: () => go(0),
+                      ),
+                    ),
+                    // Orta boşluk (yükseltilmiş yuvarlak Keşfet butonu için)
+                    const SizedBox(width: 96),
+                    // Sağ: Profil (branch 2)
+                    Expanded(
+                      child: _IndividualSideNavItem(
+                        icon: current == 2
+                            ? Icons.person_rounded
+                            : Icons.person_outline_rounded,
+                        label: AppStrings.navProfile,
+                        selected: current == 2,
+                        onTap: () => go(2),
+                      ),
+                    ),
+                  ],
+                ),
+                // Orta: Yükseltilmiş yuvarlak bordo `locale` logolu Keşfet butonu (branch 1)
+                Positioned(
+                  top: -18,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => go(1),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 60,
+                          height: 60,
+                          padding: const EdgeInsets.all(3.5),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: current == 1
+                                  ? AppTheme.brandCrimson
+                                  : const Color(0xFFE4DDD5),
+                              width: current == 1 ? 2.2 : 1.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (current == 1
+                                        ? AppTheme.brandCrimson
+                                        : Colors.black)
+                                    .withValues(
+                                      alpha: current == 1 ? 0.28 : 0.14,
+                                    ),
+                                blurRadius: current == 1 ? 14 : 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/icon/locale_logo.png',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          AppStrings.navDiscover,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                current == 1 ? FontWeight.w800 : FontWeight.w600,
+                            color: current == 1
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: AppStrings.navProfile,
+        ),
+      ),
+    );
+  }
+}
+
+class _IndividualSideNavItem extends StatelessWidget {
+  const _IndividualSideNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            decoration: BoxDecoration(
+              color: selected
+                  ? theme.colorScheme.primaryContainer
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 22, color: color),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
+            ),
           ),
         ],
       ),

@@ -10,14 +10,17 @@ import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/external_launcher.dart';
+import '../../../core/utils/geo_utils.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../domain/city_poi.dart';
 import '../domain/feed_post.dart';
 import 'feed_providers.dart';
+import 'location_providers.dart';
 import 'widgets/report_post_sheet.dart';
 
 class PostDetailScreen extends ConsumerStatefulWidget {
@@ -476,26 +479,47 @@ class _SourceWebsiteCard extends StatelessWidget {
   }
 }
 
-class _PostMetaInfoCard extends StatelessWidget {
+class _PostMetaInfoCard extends ConsumerWidget {
   const _PostMetaInfoCard({required this.post});
 
   final FeedPost post;
 
   @override
-  Widget build(BuildContext context) {
-    final rows = <({IconData icon, String label, String value})>[];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userLoc = ref.watch(userLocationProvider);
+    final poisBundle = ref.watch(cityPoisProvider).asData?.value;
+    final postCoords = post.coordinates;
+    final travel = (userLoc != null && postCoords != null)
+        ? GeoUtils.estimateTravel(userLoc, postCoords)
+        : null;
+    final nearestBusStop = (poisBundle != null && postCoords != null)
+        ? poisBundle.findNearest(
+            origin: postCoords,
+            category: PoiCategory.busStop,
+            maxStraightMeters: 1500,
+          )
+        : null;
+
+    final rows = <({
+      IconData icon,
+      String label,
+      String value,
+      VoidCallback? onTap,
+    })>[];
 
     if (post.postType == PostType.event && post.eventStartAt != null) {
       rows.add((
         icon: Icons.calendar_month_outlined,
         label: 'Etkinlik Zamanı',
         value: DateFormatters.formatFullDateTime(post.eventStartAt!),
+        onTap: null,
       ));
       if (post.eventLocationName != null) {
         rows.add((
           icon: Icons.place_outlined,
           label: 'Yer',
           value: post.eventLocationName!,
+          onTap: null,
         ));
       }
       if (post.priceText != null) {
@@ -503,6 +527,7 @@ class _PostMetaInfoCard extends StatelessWidget {
           icon: Icons.confirmation_number_outlined,
           label: 'Giriş',
           value: post.priceText!,
+          onTap: null,
         ));
       }
     }
@@ -513,6 +538,7 @@ class _PostMetaInfoCard extends StatelessWidget {
           icon: Icons.schedule_outlined,
           label: 'Çalışma Şekli',
           value: post.workType!.label,
+          onTap: null,
         ));
       }
       if (post.salaryText != null) {
@@ -520,6 +546,7 @@ class _PostMetaInfoCard extends StatelessWidget {
           icon: Icons.payments_outlined,
           label: 'Ücret / Koşullar',
           value: post.salaryText!,
+          onTap: null,
         ));
       }
     }
@@ -528,12 +555,36 @@ class _PostMetaInfoCard extends StatelessWidget {
       icon: Icons.location_on_outlined,
       label: 'Konum',
       value: '${post.district}, ${post.cityName}',
+      onTap: null,
     ));
+
+    if (travel != null) {
+      rows.add((
+        icon: Icons.near_me_outlined,
+        label: 'Konumuna Uzaklık',
+        value:
+            '${travel.distanceLabel} • Yürüyerek ~${travel.walkingLabel} • Araçla ~${travel.drivingLabel}',
+        onTap: null,
+      ));
+    }
+
+    if (nearestBusStop != null) {
+      rows.add((
+        icon: Icons.directions_bus_outlined,
+        label: 'En Yakın Otobüs Durağı',
+        value:
+            '${nearestBusStop.poi.name} (${nearestBusStop.estimate.distanceLabel} • Yürüyerek ~${nearestBusStop.estimate.walkingLabel})',
+        onTap: () => ExternalLauncher.openMapsUrl(
+          nearestBusStop.poi.googleMapsUrl,
+        ),
+      ));
+    }
 
     rows.add((
       icon: Icons.timer_outlined,
       label: 'Geçerlilik Bitişi',
       value: DateFormatters.formatDate(post.expiresAt),
+      onTap: null,
     ));
 
     return Card(
@@ -543,40 +594,54 @@ class _PostMetaInfoCard extends StatelessWidget {
           children: [
             for (int i = 0; i < rows.length; i++) ...[
               if (i > 0) const Divider(height: 18),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    rows[i].icon,
-                    size: 20,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          rows[i].label,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          rows[i].value,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                        ),
-                      ],
+              InkWell(
+                onTap: rows[i].onTap,
+                borderRadius: BorderRadius.circular(8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      rows[i].icon,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            rows[i].label,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            rows[i].value,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (rows[i].onTap != null)
+                      Icon(
+                        Icons.directions_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                  ],
+                ),
               ),
             ],
           ],

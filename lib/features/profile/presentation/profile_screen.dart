@@ -148,21 +148,21 @@ class ProfileScreen extends ConsumerWidget {
               Card(
                 child: Column(
                   children: [
-                    for (int i = 0; i < PostType.values.length; i++) ...[
+                    for (int i = 0; i < PostType.activeUiTypes.length; i++) ...[
                       if (i > 0) const Divider(height: 1),
                       SwitchListTile(
-                        secondary: Icon(PostType.values[i].icon),
-                        title: Text(PostType.values[i].tabLabel),
+                        secondary: Icon(PostType.activeUiTypes[i].icon),
+                        title: Text(PostType.activeUiTypes[i].tabLabel),
                         subtitle: Text(
-                          '$cityName ${PostType.values[i].tabLabel.toLowerCase()}',
+                          '$cityName ${PostType.activeUiTypes[i].tabLabel.toLowerCase()}',
                         ),
-                        value: notifPrefs[PostType.values[i]] ?? false,
+                        value: notifPrefs[PostType.activeUiTypes[i]] ?? false,
                         onChanged: (val) async {
                           final ok = await ref
                               .read(notificationPrefsProvider.notifier)
                               .toggle(
                                 cityId: selectedCityId,
-                                type: PostType.values[i],
+                                type: PostType.activeUiTypes[i],
                                 enabled: val,
                               );
                           if (!ok && context.mounted) {

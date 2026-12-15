@@ -185,15 +185,17 @@ class BusinessStoreScreen extends ConsumerWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      for (int i = 0; i < PostType.values.length; i++) ...[
+                      for (int i = 0;
+                          i < PostType.activeUiTypes.length;
+                          i++) ...[
                         if (i > 0) const SizedBox(width: 8),
                         Expanded(
                           child: _QuickTemplateTile(
-                            type: PostType.values[i],
+                            type: PostType.activeUiTypes[i],
                             onTap: () => context.push(
                               '/post-editor',
                               extra: PostEditorArgs(
-                                initialType: PostType.values[i],
+                                initialType: PostType.activeUiTypes[i],
                               ),
                             ),
                           ),

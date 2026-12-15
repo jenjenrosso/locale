@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/geo_utils.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/loading_skeleton.dart';
@@ -12,7 +14,10 @@ import '../../../core/widgets/responsive_center.dart';
 import '../../cities/presentation/cities_providers.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../domain/feed_post.dart';
 import 'feed_providers.dart';
+import 'location_providers.dart';
+import 'widgets/discover_map_view.dart';
 import 'widgets/feed_filter_sheet.dart';
 import 'widgets/post_card.dart';
 
@@ -27,10 +32,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
+  static const _tabs = PostType.activeUiTypes;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: PostType.values.length, vsync: this);
+    _tabController = TabController(length: _tabs.length, vsync: this);
   }
 
   @override
@@ -43,12 +50,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   Widget build(BuildContext context) {
     final selectedCity = ref.watch(selectedCityProvider);
     final selectedCityId = ref.watch(selectedCityIdProvider);
+    final viewMode = ref.watch(discoverViewModeProvider);
     final theme = Theme.of(context);
 
     final cityLabel = selectedCity?.name ??
         (selectedCityId == 'canakkale'
             ? 'Çanakkale'
             : (selectedCityId ?? 'Şehir Seç'));
+    final isMapMode = viewMode == DiscoverViewMode.map;
 
     return Scaffold(
       appBar: AppBar(
@@ -124,29 +133,65 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
             ),
           ],
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.w500,
-            fontSize: 14,
-          ),
-          tabs: [
-            for (final type in PostType.values) Tab(text: type.tabLabel),
-          ],
-        ),
+        bottom: isMapMode
+            ? null
+            : TabBar(
+                controller: _tabController,
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
+                ),
+                tabs: [
+                  for (final type in _tabs) Tab(text: type.tabLabel),
+                ],
+              ),
       ),
-      body: ResponsiveCenter(
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            for (final type in PostType.values) _FeedTabBody(postType: type),
-          ],
-        ),
-      ),
+      body: isMapMode
+          ? DiscoverMapView(
+              activeTabType: _tabs[_tabController.index],
+              onSwitchToList: () => ref
+                  .read(discoverViewModeProvider.notifier)
+                  .setMode(DiscoverViewMode.list),
+            )
+          : Stack(
+              children: [
+                ResponsiveCenter(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      for (final type in _tabs) _FeedTabBody(postType: type),
+                    ],
+                  ),
+                ),
+                // Yüzen Harita Modu geçiş butonu (alt orta-üst)
+                Positioned(
+                  bottom: 18,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: FilledButton.icon(
+                      onPressed: () => ref
+                          .read(discoverViewModeProvider.notifier)
+                          .setMode(DiscoverViewMode.map),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.businessSlateDark,
+                        foregroundColor: Colors.white,
+                        elevation: 4,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.map_outlined, size: 18),
+                      label: const Text('Harita'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -225,6 +270,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   void _clearTabFilters() {
     ref.read(selectedDistrictProvider.notifier).select(null);
     ref.read(selectedBusinessCategoryProvider.notifier).select(null);
+    ref.read(sortByNearestProvider.notifier).setEnabled(false);
     if (widget.postType == PostType.event) {
       ref
           .read(selectedEventDateFilterProvider.notifier)
@@ -233,8 +279,6 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
           .read(selectedEventPriceFilterProvider.notifier)
           .select(EventPriceFilter.all);
       ref.read(selectedEventTopicFilterProvider.notifier).select(null);
-    } else if (widget.postType == PostType.job) {
-      ref.read(selectedWorkTypeFilterProvider.notifier).select(null);
     }
   }
 
@@ -249,10 +293,28 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
         return true;
       }
       if (ref.watch(selectedEventTopicFilterProvider) != null) return true;
-    } else if (widget.postType == PostType.job) {
-      if (ref.watch(selectedWorkTypeFilterProvider) != null) return true;
     }
     return false;
+  }
+
+  List<FeedPost> _sortPostsIfNearest(
+    List<FeedPost> items,
+    GeoPoint? userLoc,
+    bool sortNearest,
+  ) {
+    if (!sortNearest || userLoc == null) return items;
+    final copy = [...items];
+    copy.sort((a, b) {
+      final pa = a.coordinates;
+      final pb = b.coordinates;
+      if (pa == null && pb == null) return 0;
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      final da = GeoUtils.distanceMeters(userLoc, pa);
+      final db = GeoUtils.distanceMeters(userLoc, pb);
+      return da.compareTo(db);
+    });
+    return copy;
   }
 
   @override
@@ -260,6 +322,8 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
     super.build(context);
     final feedAsync = ref.watch(feedListProvider(widget.postType));
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
+    final userLoc = ref.watch(userLocationProvider);
+    final sortNearest = ref.watch(sortByNearestProvider);
     final hasFilters = _hasActiveFilters();
 
     return Column(
@@ -303,6 +367,12 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
                 );
               }
 
+              final orderedItems = _sortPostsIfNearest(
+                feedState.items,
+                userLoc,
+                sortNearest,
+              );
+
               return RefreshIndicator(
                 onRefresh: () => ref
                     .read(feedListProvider(widget.postType).notifier)
@@ -310,21 +380,27 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
                 child: ListView.separated(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                  // Alt yüzen "Harita" butonu son kartı kapatmasın diye ekstra alt boşluk
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 84),
                   itemCount:
-                      feedState.items.length + (feedState.isLoadingMore ? 1 : 0),
+                      orderedItems.length + (feedState.isLoadingMore ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 14),
                   itemBuilder: (context, index) {
-                    if (index >= feedState.items.length) {
+                    if (index >= orderedItems.length) {
                       return const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: Center(child: CircularProgressIndicator()),
                       );
                     }
-                    final post = feedState.items[index];
+                    final post = orderedItems[index];
+                    final coords = post.coordinates;
+                    final travel = (userLoc != null && coords != null)
+                        ? GeoUtils.estimateTravel(userLoc, coords)
+                        : null;
                     return PostCard(
                       post: post,
                       isSaved: savedIds.contains(post.id),
+                      travelEstimate: travel,
                       onToggleSave: () => _onToggleSave(post.id),
                       onTap: () => context.push('/post/${post.id}'),
                     );
@@ -339,8 +415,8 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   }
 }
 
-/// Tüm sekmelerde sabit sol "Filtrele" butonu + yatay kaydırılabilir hızlı filtre çipleri
-/// ve aktif filtre rozetleri.
+/// Tüm sekmelerde sabit sol "Filtrele" butonu + yatay kaydırılabilir hızlı filtre çipleri,
+/// "Yakınımdakiler" konum sıralaması ve aktif filtre rozetleri.
 class _FeedFilterBar extends ConsumerWidget {
   const _FeedFilterBar({required this.postType});
 
@@ -353,6 +429,38 @@ class _FeedFilterBar extends ConsumerWidget {
     BusinessCategory.sporSalonu,
   ];
 
+  Future<void> _toggleNearest(BuildContext context, WidgetRef ref) async {
+    final currentlyOn = ref.read(sortByNearestProvider);
+    if (currentlyOn) {
+      ref.read(sortByNearestProvider.notifier).setEnabled(false);
+      return;
+    }
+
+    if (ref.read(userLocationProvider) != null) {
+      ref.read(sortByNearestProvider.notifier).setEnabled(true);
+      return;
+    }
+
+    final result =
+        await ref.read(userLocationProvider.notifier).requestCurrentLocation();
+    if (!context.mounted) return;
+    if (result == LocationRequestResult.granted) {
+      ref.read(sortByNearestProvider.notifier).setEnabled(true);
+      return;
+    }
+
+    final msg = switch (result) {
+      LocationRequestResult.serviceDisabled =>
+        'Konum servisi kapalı. Yakındakileri sıralamak için konumu açabilirsin.',
+      LocationRequestResult.permissionDenied =>
+        'Yakındakileri sıralamak için konum izni gerekli.',
+      LocationRequestResult.permissionDeniedForever =>
+        'Konum izni kalıcı olarak reddedilmiş. Cihaz ayarlarından açabilirsin.',
+      _ => 'Konum alınamadı, lütfen tekrar dene.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -361,7 +469,7 @@ class _FeedFilterBar extends ConsumerWidget {
     final eventDate = ref.watch(selectedEventDateFilterProvider);
     final eventPrice = ref.watch(selectedEventPriceFilterProvider);
     final eventTopic = ref.watch(selectedEventTopicFilterProvider);
-    final workType = ref.watch(selectedWorkTypeFilterProvider);
+    final sortNearest = ref.watch(sortByNearestProvider);
 
     var activeCount = 0;
     if (selectedDistrict != null) activeCount++;
@@ -370,11 +478,23 @@ class _FeedFilterBar extends ConsumerWidget {
       if (eventDate != EventDateFilter.all) activeCount++;
       if (eventPrice != EventPriceFilter.all) activeCount++;
       if (eventTopic != null) activeCount++;
-    } else if (postType == PostType.job) {
-      if (workType != null) activeCount++;
     }
 
-    final chips = <Widget>[];
+    final chips = <Widget>[
+      // Konuma göre "Yakınımdakiler" sıralama çipi
+      FilterChip(
+        avatar: Icon(
+          Icons.near_me_outlined,
+          size: 16,
+          color: sortNearest
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+        label: const Text('Yakınımdakiler'),
+        selected: sortNearest,
+        onSelected: (_) => _toggleNearest(context, ref),
+      ),
+    ];
 
     // 1. Sekmeye özel hızlı filtre çipleri
     if (postType == PostType.event) {
@@ -385,18 +505,6 @@ class _FeedFilterBar extends ConsumerWidget {
             selected: eventDate == filter,
             onSelected: (_) =>
                 ref.read(selectedEventDateFilterProvider.notifier).select(filter),
-          ),
-        );
-      }
-    } else if (postType == PostType.job) {
-      final options = <WorkType?>[null, ...WorkType.values];
-      for (final wt in options) {
-        chips.add(
-          FilterChip(
-            label: Text(wt?.label ?? AppStrings.allDistricts),
-            selected: workType == wt,
-            onSelected: (_) =>
-                ref.read(selectedWorkTypeFilterProvider.notifier).select(wt),
           ),
         );
       }

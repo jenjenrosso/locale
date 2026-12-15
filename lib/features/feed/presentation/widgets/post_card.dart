@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/theme.dart';
 import '../../../../core/constants/business_categories.dart';
 import '../../../../core/utils/date_formatters.dart';
+import '../../../../core/utils/geo_utils.dart';
 import '../../../../core/widgets/post_badges.dart';
 import '../../domain/feed_post.dart';
 
@@ -15,6 +16,7 @@ class PostCard extends StatelessWidget {
     this.isSaved = false,
     this.onToggleSave,
     this.showBusinessRow = true,
+    this.travelEstimate,
   });
 
   final FeedPost post;
@@ -22,6 +24,7 @@ class PostCard extends StatelessWidget {
   final bool isSaved;
   final VoidCallback? onToggleSave;
   final bool showBusinessRow;
+  final TravelEstimate? travelEstimate;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +114,54 @@ class PostCard extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                         height: 1.35,
                       ),
+                    ),
+                  ],
+                  if (travelEstimate != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusPill(
+                          label: travelEstimate!.distanceLabel,
+                          icon: Icons.near_me_outlined,
+                          backgroundColor: const Color(0xFFE8F1FB),
+                          foregroundColor: const Color(0xFF1D5D9B),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.directions_walk_rounded,
+                              size: 14,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              travelEstimate!.walkingLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.directions_car_outlined,
+                              size: 14,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              travelEstimate!.drivingLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ],
                   if (showBusinessRow) ...[

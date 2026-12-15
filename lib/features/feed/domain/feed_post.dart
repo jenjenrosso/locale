@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/constants/business_categories.dart';
+import '../../../core/utils/geo_utils.dart';
 
 part 'feed_post.freezed.dart';
 part 'feed_post.g.dart';
@@ -135,6 +136,44 @@ abstract class FeedPost with _$FeedPost {
       return null;
     }
     return uri.removeFragment().toString();
+  }
+
+  /// İlanın haritada gösterilecek koordinatı (`meta.lat/lng` -> harita URL'si -> bilinen mekan/ilçe).
+  GeoPoint? get coordinates {
+    final lat = (meta['lat'] as num?)?.toDouble();
+    final lng = (meta['lng'] as num?)?.toDouble();
+    if (lat != null && lng != null) {
+      return GeoPoint(lat, lng);
+    }
+
+    final fromUrl = GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl);
+    if (fromUrl != null) return fromUrl;
+
+    if (cityId == 'canakkale') {
+      return GeoUtils.resolveKnownCanakkaleLocation(
+        venueName: eventLocationName,
+        businessName: businessName,
+        address: businessAddress,
+        district: district,
+      )?.point;
+    }
+    return null;
+  }
+
+  /// Koordinatın kesin mekan/GPS verisinden gelip gelmediğini belirtir (ilçe merkezi tahmini değil).
+  bool get hasExactCoordinates {
+    if (meta['lat'] is num && meta['lng'] is num) return true;
+    if (GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl) != null) return true;
+    if (cityId == 'canakkale') {
+      final resolved = GeoUtils.resolveKnownCanakkaleLocation(
+        venueName: eventLocationName,
+        businessName: businessName,
+        address: businessAddress,
+        district: district,
+      );
+      return resolved?.isExact ?? false;
+    }
+    return false;
   }
 
   String? _nonEmpty(String? v) {

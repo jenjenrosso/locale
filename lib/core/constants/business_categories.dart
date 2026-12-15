@@ -47,6 +47,12 @@ enum PostType {
   final String singularLabel;
   final IconData icon;
 
+  /// Aktif kullanıcı arayüzünde gösterilen ilan türleri (`job` geriye dönük uyumluluk için korunur).
+  static const List<PostType> activeUiTypes = [
+    PostType.campaign,
+    PostType.event,
+  ];
+
   static PostType fromValue(String? value) {
     return PostType.values.firstWhere(
       (t) => t.value == value,

@@ -264,7 +264,7 @@ class _KpiGrid extends StatelessWidget {
         value: '${metrics.activePostsCount}',
         label: 'Aktif İlan',
         subtext:
-            '${metrics.activeCampaignCount} kamp · ${metrics.activeEventCount} etk · ${metrics.activeJobCount} iş',
+            '${metrics.activeCampaignCount} kampanya · ${metrics.activeEventCount} etkinlik',
         onTap: onTapContent,
       ),
       _KpiTileData(
