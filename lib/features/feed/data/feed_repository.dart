@@ -20,6 +20,7 @@ class FeedRepository {
     EventPriceFilter eventPriceFilter = EventPriceFilter.all,
     EventTopicFilter? eventTopicFilter,
     WorkType? workType,
+    String? searchQuery,
     int page = 0,
   }) async {
     var query = _client
@@ -27,6 +28,14 @@ class FeedRepository {
         .select()
         .eq('city_id', cityId)
         .eq('type', type.value);
+
+    final q = searchQuery?.trim();
+    if (q != null && q.isNotEmpty) {
+      final safe = q.replaceAll(',', ' ');
+      query = query.or(
+        'title.ilike.%$safe%,description.ilike.%$safe%,business_name.ilike.%$safe%',
+      );
+    }
 
     if (district != null && district.isNotEmpty) {
       query = query.eq('district', district);

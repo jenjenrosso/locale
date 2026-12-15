@@ -60,3 +60,57 @@ final myBusinessPostsProvider = FutureProvider<List<BusinessPost>>((ref) async {
   if (business == null) return const [];
   return ref.watch(businessRepositoryProvider).fetchMyPosts(business.id);
 });
+
+/// İşletme sahibinin doğrulanmış QR ziyaret (check-in) sayısı.
+final myBusinessCheckinCountProvider = FutureProvider<int>((ref) async {
+  final business = await ref.watch(myBusinessProvider.future);
+  if (business == null || !business.isApproved) return 0;
+  return ref
+      .watch(businessReviewRepositoryProvider)
+      .fetchBusinessCheckinCount(business.id);
+});
+
+/// Kullanıcının takip ettiği işletmelerin ID kümesi.
+class FollowedBusinessIdsNotifier extends AsyncNotifier<Set<String>> {
+  @override
+  Future<Set<String>> build() async {
+    final user = ref.watch(currentAuthUserProvider);
+    if (user == null) return <String>{};
+    return ref
+        .watch(businessReviewRepositoryProvider)
+        .fetchFollowedBusinessIds(user.id);
+  }
+
+  Future<void> toggle(String businessId) async {
+    final user = ref.read(currentAuthUserProvider);
+    if (user == null) return;
+    final current = state.asData?.value ?? <String>{};
+    final isFollowing = current.contains(businessId);
+
+    // İyimser güncelleme
+    final next = {...current};
+    if (isFollowing) {
+      next.remove(businessId);
+    } else {
+      next.add(businessId);
+    }
+    state = AsyncData(next);
+
+    try {
+      final repo = ref.read(businessReviewRepositoryProvider);
+      if (isFollowing) {
+        await repo.unfollowBusiness(userId: user.id, businessId: businessId);
+      } else {
+        await repo.followBusiness(userId: user.id, businessId: businessId);
+      }
+    } catch (e) {
+      state = AsyncData(current);
+      rethrow;
+    }
+  }
+}
+
+final followedBusinessIdsProvider =
+    AsyncNotifierProvider<FollowedBusinessIdsNotifier, Set<String>>(
+  FollowedBusinessIdsNotifier.new,
+);

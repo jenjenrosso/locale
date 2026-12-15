@@ -225,13 +225,22 @@ class _VerifiedRatingSheetState extends ConsumerState<_VerifiedRatingSheet> {
     if (_rating < 1 || _rating > 5 || _submitting) return;
     setState(() => _submitting = true);
     try {
-      await ref.read(businessReviewRepositoryProvider).submitVerifiedReview(
-            businessId: widget.business.id,
-            qrToken: widget.qrToken,
-            rating: _rating,
-            tags: _selectedTags.toList(),
-            verifiedVia: widget.verifiedVia,
-          );
+      final repo = ref.read(businessReviewRepositoryProvider);
+      await repo.submitVerifiedReview(
+        businessId: widget.business.id,
+        qrToken: widget.qrToken,
+        rating: _rating,
+        tags: _selectedTags.toList(),
+        verifiedVia: widget.verifiedVia,
+      );
+      // QR ile doğrulanan her ziyaret işletme sayacına da işlenir (sessizce).
+      try {
+        await repo.recordCheckin(
+          businessId: widget.business.id,
+          qrToken: widget.qrToken,
+          verifiedVia: widget.verifiedVia,
+        );
+      } catch (_) {}
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {

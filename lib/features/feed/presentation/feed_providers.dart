@@ -10,6 +10,18 @@ final feedRepositoryProvider = Provider<FeedRepository>((ref) {
   return FeedRepository(ref.watch(supabaseClientProvider));
 });
 
+class FeedSearchQueryNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void setQuery(String query) => state = query;
+}
+
+final feedSearchQueryProvider =
+    NotifierProvider<FeedSearchQueryNotifier, String>(
+  FeedSearchQueryNotifier.new,
+);
+
 class SelectedDistrictNotifier extends Notifier<String?> {
   @override
   String? build() {
@@ -159,6 +171,7 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
     final workType = postType == PostType.job
         ? ref.watch(selectedWorkTypeFilterProvider)
         : null;
+    final searchQuery = ref.watch(feedSearchQueryProvider);
 
     final repo = ref.watch(feedRepositoryProvider);
     final items = await repo.fetchFeedPosts(
@@ -170,6 +183,7 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
       eventPriceFilter: eventPriceFilter,
       eventTopicFilter: eventTopicFilter,
       workType: workType,
+      searchQuery: searchQuery,
       page: 0,
     );
 
@@ -212,6 +226,7 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
             workType: postType == PostType.job
                 ? ref.read(selectedWorkTypeFilterProvider)
                 : null,
+            searchQuery: ref.read(feedSearchQueryProvider),
             page: nextPage,
           );
 

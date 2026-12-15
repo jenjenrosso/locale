@@ -159,4 +159,71 @@ class BusinessReviewRepository {
       },
     );
   }
+
+  /// Doğrulanmış QR ziyaret / kampanya kullanım kaydı ekler.
+  Future<void> recordCheckin({
+    required String businessId,
+    required String qrToken,
+    String? postId,
+    required String verifiedVia,
+  }) async {
+    await _client.rpc(
+      'record_business_checkin',
+      params: {
+        'p_business_id': businessId,
+        'p_qr_token': qrToken,
+        'p_post_id': postId,
+        'p_verified_via': verifiedVia,
+      },
+    );
+  }
+
+  /// İşletme sahibinin doğrulanmış QR ziyaret (check-in) sayısını döndürür.
+  Future<int> fetchBusinessCheckinCount(String businessId) async {
+    try {
+      final rows = await _client
+          .from('business_checkins')
+          .select('id')
+          .eq('business_id', businessId);
+      return (rows as List<dynamic>).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Kullanıcının takip ettiği işletme kimliklerini döndürür.
+  Future<Set<String>> fetchFollowedBusinessIds(String userId) async {
+    try {
+      final rows = await _client
+          .from('business_follows')
+          .select('business_id')
+          .eq('user_id', userId);
+      return (rows as List<dynamic>)
+          .map((e) => (e as Map)['business_id'] as String)
+          .toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  Future<void> followBusiness({
+    required String userId,
+    required String businessId,
+  }) async {
+    await _client.from('business_follows').upsert({
+      'user_id': userId,
+      'business_id': businessId,
+    });
+  }
+
+  Future<void> unfollowBusiness({
+    required String userId,
+    required String businessId,
+  }) async {
+    await _client
+        .from('business_follows')
+        .delete()
+        .eq('user_id', userId)
+        .eq('business_id', businessId);
+  }
 }

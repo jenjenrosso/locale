@@ -61,6 +61,9 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
         ref.watch(businessActivePostsProvider(widget.businessId));
     final ratingAsync =
         ref.watch(businessRatingSummaryProvider(widget.businessId));
+    final followedIds =
+        ref.watch(followedBusinessIdsProvider).asData?.value ?? <String>{};
+    final isFollowing = followedIds.contains(widget.businessId);
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
 
     return Scaffold(
@@ -95,7 +98,23 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
-                  _BusinessHeaderCard(business: business),
+                  _BusinessHeaderCard(
+                    business: business,
+                    isFollowing: isFollowing,
+                    onToggleFollow: () async {
+                      if (ref.read(currentAuthUserProvider) == null) {
+                        await showAuthSheet(
+                          context,
+                          message:
+                              'Mekânları takip etmek için önce giriş yapmalısın.',
+                        );
+                        return;
+                      }
+                      await ref
+                          .read(followedBusinessIdsProvider.notifier)
+                          .toggle(business.id);
+                    },
+                  ),
                   const SizedBox(height: 14),
                   _VerifiedRatingSummaryCard(
                     summary:
@@ -302,9 +321,15 @@ class _VerifiedRatingSummaryCard extends StatelessWidget {
 }
 
 class _BusinessHeaderCard extends StatelessWidget {
-  const _BusinessHeaderCard({required this.business});
+  const _BusinessHeaderCard({
+    required this.business,
+    required this.isFollowing,
+    required this.onToggleFollow,
+  });
 
   final Business business;
+  final bool isFollowing;
+  final VoidCallback onToggleFollow;
 
   @override
   Widget build(BuildContext context) {
@@ -392,6 +417,19 @@ class _BusinessHeaderCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
+                isFollowing
+                    ? FilledButton.icon(
+                        onPressed: onToggleFollow,
+                        icon: const Icon(Icons.notifications_active_rounded,
+                            size: 18),
+                        label: const Text('Takip Ediliyor'),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: onToggleFollow,
+                        icon: const Icon(Icons.notification_add_outlined,
+                            size: 18),
+                        label: const Text('Takip Et'),
+                      ),
                 if (business.whatsappPhone != null &&
                     business.whatsappPhone!.isNotEmpty)
                   FilledButton.tonalIcon(

@@ -201,9 +201,20 @@ class BusinessStoreScreen extends ConsumerWidget {
                           color: Colors.white,
                         ),
                       ),
-                      title: const Text(
-                        'QR Puanlama Afişim',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                      title: Row(
+                        children: [
+                          const Text(
+                            'QR Puanlama Afişim',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusPill(
+                            label:
+                                '${ref.watch(myBusinessCheckinCountProvider).asData?.value ?? 0} QR ziyaret',
+                            backgroundColor: Colors.white,
+                            foregroundColor: AppTheme.brandCrimson,
+                          ),
+                        ],
                       ),
                       subtitle: const Text(
                         'Kasana/masana asabileceğin hazır Locale QR afişini indir ve yazdır',

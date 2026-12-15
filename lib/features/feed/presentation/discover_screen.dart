@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -237,6 +239,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   }
 
   void _clearTabFilters() {
+    ref.read(feedSearchQueryProvider.notifier).setQuery('');
     ref.read(selectedDistrictProvider.notifier).select(null);
     ref.read(selectedBusinessCategoryProvider.notifier).select(null);
     ref.read(sortByNearestProvider.notifier).setEnabled(false);
@@ -252,6 +255,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   }
 
   bool _hasActiveFilters() {
+    if (ref.watch(feedSearchQueryProvider).trim().isNotEmpty) return true;
     if (ref.watch(selectedDistrictProvider) != null) return true;
     if (ref.watch(selectedBusinessCategoryProvider) != null) return true;
     if (widget.postType == PostType.event) {
@@ -297,6 +301,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
 
     return Column(
       children: [
+        const _FeedSearchBar(),
         _FeedFilterBar(postType: widget.postType),
         Expanded(
           child: feedAsync.when(
@@ -379,6 +384,71 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FeedSearchBar extends ConsumerStatefulWidget {
+  const _FeedSearchBar();
+
+  @override
+  ConsumerState<_FeedSearchBar> createState() => _FeedSearchBarState();
+}
+
+class _FeedSearchBarState extends ConsumerState<_FeedSearchBar> {
+  final _controller = TextEditingController();
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      ref.read(feedSearchQueryProvider.notifier).setQuery(value.trim());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = ref.watch(feedSearchQueryProvider);
+    if (query.isEmpty && _controller.text.isNotEmpty) {
+      _controller.clear();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      child: TextField(
+        controller: _controller,
+        onChanged: _onChanged,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Etkinlik, kafe, konser veya ilçe ara...',
+          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          suffixIcon: _controller.text.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Temizle',
+                  onPressed: () {
+                    _debounce?.cancel();
+                    _controller.clear();
+                    ref.read(feedSearchQueryProvider.notifier).setQuery('');
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                )
+              : null,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 10,
+          ),
+        ),
+      ),
     );
   }
 }
