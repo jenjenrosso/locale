@@ -347,66 +347,31 @@ out center tags;
     return pois
 
 
-def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str = "Çanakkale") -> list[dict[str, Any]]:
-    """CollectAPI üzerinden o günün nöbetçi eczanelerini çeker (COLLECTAPI_KEY gerekli)."""
-    api_key = os.environ.get("COLLECTAPI_KEY", "").strip()
-    if not api_key:
-        print("[INFO] COLLECTAPI_KEY tanımlı değil; nöbetçi eczane atlandı.", file=sys.stderr)
-        return []
+def _norm_pharmacy_key(name: str, dist: str) -> tuple[str, str]:
+    n = re.sub(r"\beczanesi\b", "", name.lower()).strip()
+    n = re.sub(r"[^a-z0-9çğıöşü]", "", n)
+    d = re.sub(r"[^a-z0-9çğıöşü]", "", dist.lower().strip())
+    return (n, d)
 
+
+def fetch_eczaneadresi_duty_pharmacies(
+    session: requests.Session,
+    city_slug: str = "canakkale",
+) -> list[dict[str, Any]]:
+    """eczaneadresi.com (e-Devlet / TİTCK) üzerinden Merkez dahil nöbetçi eczaneleri çeker."""
     resp = session.get(
-        "https://api.collectapi.com/health/dutyPharmacy",
-        params={"il": city_name},
-        headers={
-            "authorization": f"apikey {api_key}",
-            "content-type": "application/json",
-        },
-        timeout=25,
+        "https://eczaneadresi.com/api/public/v1/duty-pharmacies",
+        params={"city": city_slug, "limit": 100},
+        headers={"Accept": "application/json"},
+        timeout=20,
     )
     resp.raise_for_status()
-    payload = resp.json()
-    items = list(payload.get("result") or [])
+    data = resp.json()
+    return list(data.get("pharmacies") or [])
 
-    has_merkez = any(
-        title_case_tr(i.get("dist")).lower().strip() == "merkez"
-        for i in items
-    )
-    if not has_merkez:
-        try:
-            merkez_resp = session.get(
-                "https://api.collectapi.com/health/dutyPharmacy",
-                params={"il": city_name, "ilce": "Merkez"},
-                headers={
-                    "authorization": f"apikey {api_key}",
-                    "content-type": "application/json",
-                },
-                timeout=20,
-            )
-            if merkez_resp.status_code == 200:
-                m_items = merkez_resp.json().get("result") or []
-                seen = {
-                    (title_case_tr(i.get("name")), title_case_tr(i.get("dist")))
-                    for i in items
-                }
-                added = 0
-                for mi in m_items:
-                    key = (
-                        title_case_tr(mi.get("name")),
-                        title_case_tr(mi.get("dist")),
-                    )
-                    if key not in seen:
-                        items.append(mi)
-                        seen.add(key)
-                        added += 1
-                print(
-                    f"[INFO] duty_pharmacy ilce=Merkez ek sorgusu: {added} yeni kayıt",
-                    file=sys.stderr,
-                )
-        except Exception as exc:  # noqa: BLE001
-            print(f"[WARN] duty_pharmacy ilce=Merkez hatası: {exc}", file=sys.stderr)
 
-    pois: list[dict[str, Any]] = []
-
+def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str = "Çanakkale") -> list[dict[str, Any]]:
+    """eczaneadresi.com (Merkez dahil) + CollectAPI (koordinat zenginleştirme) ile nöbetçi eczaneleri çeker."""
     fallback_centers: dict[str, tuple[float, float]] = {
         "merkez": (40.1467, 26.4086),
         "kepez": (40.0972, 26.3736),
@@ -427,37 +392,88 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
         "eceabat": (40.1836, 26.3578),
     }
 
-    for idx, item in enumerate(items):
+    # 1. CollectAPI koordinat/kayıt havuzu (opsiyonel, anahtar varsa)
+    collect_by_key: dict[tuple[str, str], tuple[float, float]] = {}
+    collect_items: list[dict[str, Any]] = []
+    api_key = os.environ.get("COLLECTAPI_KEY", "").strip()
+    if api_key:
+        try:
+            resp = session.get(
+                "https://api.collectapi.com/health/dutyPharmacy",
+                params={"il": city_name},
+                headers={
+                    "authorization": f"apikey {api_key}",
+                    "content-type": "application/json",
+                },
+                timeout=20,
+            )
+            if resp.status_code == 200:
+                collect_items = list(resp.json().get("result") or [])
+                for ci in collect_items:
+                    cname = title_case_tr(ci.get("name"))
+                    cdist = title_case_tr(ci.get("dist"))
+                    cloc = clean_text(ci.get("loc"))
+                    if cname and "," in cloc:
+                        s1, s2 = cloc.split(",", 1)
+                        c1, c2 = parse_float(s1), parse_float(s2)
+                        if valid_canakkale_coord(c1, c2):
+                            collect_by_key[_norm_pharmacy_key(cname, cdist)] = (c1, c2)  # type: ignore[assignment]
+                        elif valid_canakkale_coord(c2, c1):
+                            collect_by_key[_norm_pharmacy_key(cname, cdist)] = (c2, c1)  # type: ignore[assignment]
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] CollectAPI hatası (eczaneadresi ile devam): {exc}", file=sys.stderr)
+
+    # 2. Birincil kaynak: eczaneadresi.com (Merkez dahil, ücretsiz, e-Devlet/TİTCK)
+    ea_items: list[dict[str, Any]] = []
+    try:
+        ea_items = fetch_eczaneadresi_duty_pharmacies(session, "canakkale")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[WARN] eczaneadresi.com hatası: {exc}", file=sys.stderr)
+
+    pois: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    source_rows = ea_items if ea_items else collect_items
+    used_ea = bool(ea_items)
+
+    for idx, item in enumerate(source_rows):
         name = title_case_tr(item.get("name"))
-        dist = title_case_tr(item.get("dist"))
+        dist = title_case_tr(item.get("district") if used_ea else item.get("dist"))
         address = clean_text(item.get("address"))
-        phone = clean_text(item.get("phone"))
-        loc = clean_text(item.get("loc"))
+        phone = clean_text(item.get("phoneE164") or item.get("phone"))
         if not name:
             continue
 
+        key = _norm_pharmacy_key(name, dist)
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+
         lat: float | None = None
         lng: float | None = None
-        if "," in loc:
-            lat_s, lng_s = loc.split(",", 1)
-            c1 = parse_float(lat_s)
-            c2 = parse_float(lng_s)
+
+        if used_ea:
+            c1 = parse_float(str(item.get("lat"))) if item.get("lat") is not None else None
+            c2 = parse_float(str(item.get("lng"))) if item.get("lng") is not None else None
             if valid_canakkale_coord(c1, c2):
                 lat, lng = c1, c2
-            elif valid_canakkale_coord(c2, c1):
-                lat, lng = c2, c1
+            elif key in collect_by_key:
+                lat, lng = collect_by_key[key]
+        else:
+            loc = clean_text(item.get("loc"))
+            if "," in loc:
+                lat_s, lng_s = loc.split(",", 1)
+                c1, c2 = parse_float(lat_s), parse_float(lng_s)
+                if valid_canakkale_coord(c1, c2):
+                    lat, lng = c1, c2
+                elif valid_canakkale_coord(c2, c1):
+                    lat, lng = c2, c1
 
         if lat is None or lng is None:
             dist_key = dist.lower().strip()
             fb = fallback_centers.get(dist_key, (40.1467, 26.4086))
-            # Aynı ilçe merkezinde birden fazla eczane üst üste binmesin diye küçük kaydırma
             offset = (idx % 5) * 0.0004
             lat = fb[0] + offset
             lng = fb[1] + offset
-            print(
-                f"[WARN] duty_pharmacy koordinat eksik/geçersiz ({name} / {dist}); ilçe merkezi kullanıldı.",
-                file=sys.stderr,
-            )
 
         display_name = name if "eczane" in name.lower() else f"{name} Eczanesi"
         sub_parts = [p for p in (dist, phone, address) if p]
@@ -469,14 +485,14 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
                 "lat": round(lat, 6),
                 "lng": round(lng, 6),
                 "subtitle": " • ".join(sub_parts)[:220],
-                "source_name": SOURCE_NAME_COLLECT,
-                "source_license": "CollectAPI",
+                "source_name": "Veri: Eczane Adresi" if used_ea else SOURCE_NAME_COLLECT,
+                "source_license": "CC BY 4.0 (e-Devlet / TİTCK)" if used_ea else "CollectAPI",
             }
         )
 
-    dists_found = sorted({title_case_tr(i.get("dist")) for i in items if i.get("dist")})
+    dists_found = sorted({title_case_tr(i.get("district") or i.get("dist")) for i in source_rows if (i.get("district") or i.get("dist"))})
     print(
-        f"[OK] duty_pharmacy: {len(pois)}/{len(items)} nöbetçi eczane (ilçeler: {', '.join(dists_found)})",
+        f"[OK] duty_pharmacy: {len(pois)} nöbetçi eczane (kaynak: {'Eczane Adresi' if used_ea else 'CollectAPI'}, ilçeler: {', '.join(dists_found)})",
         file=sys.stderr,
     )
     return pois
