@@ -469,7 +469,7 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
 
     for idx, item in enumerate(source_rows):
         name = title_case_tr(item.get("name"))
-        name = re.sub(r"\bE+ata\b", "Ata", name)
+        name = re.sub(r"\bE+ata\b", "Ata", name, flags=re.IGNORECASE)
         dist = title_case_tr(item.get("district") if used_ea else item.get("dist"))
         address = clean_text(item.get("address"))
         phone = clean_text(item.get("phoneE164") or item.get("phone"))
