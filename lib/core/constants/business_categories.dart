@@ -85,3 +85,55 @@ enum EventDateFilter {
 
   final String label;
 }
+
+/// Etkinlik ücret durumu filtresi (`meta.price_type`).
+enum EventPriceFilter {
+  all('Tümü', null),
+  free('Ücretsiz', 'free'),
+  paid('Ücretli', 'paid');
+
+  const EventPriceFilter(this.label, this.value);
+
+  final String label;
+  final String? value;
+}
+
+/// Etkinlik içerik türü filtresi (başlık ve açıklama üzerinden eşleşme).
+enum EventTopicFilter {
+  concert(
+    'Konser / Müzik',
+    Icons.music_note_outlined,
+    ['konser', 'müzik', 'muzik', 'dinleti', 'resital', 'koro', 'orkestra'],
+  ),
+  theater(
+    'Tiyatro',
+    Icons.theater_comedy_outlined,
+    ['tiyatro', 'sahne', 'oyun', 'perde', 'kabare'],
+  ),
+  exhibition(
+    'Sergi / Sanat',
+    Icons.palette_outlined,
+    ['sergi', 'sanat', 'müze', 'muze', 'galeri', 'resim', 'fotoğraf'],
+  ),
+  standup(
+    'Stand-up',
+    Icons.mic_none_rounded,
+    ['stand-up', 'stand up', 'komedi', 'gösteri'],
+  ),
+  family(
+    'Çocuk & Aile',
+    Icons.family_restroom_outlined,
+    ['çocuk', 'cocuk', 'aile', 'sirk', 'kukla', 'masal'],
+  ),
+  workshop(
+    'Atölye / Söyleşi',
+    Icons.groups_outlined,
+    ['atölye', 'atolye', 'söyleşi', 'soylesi', 'panel', 'konferans', 'seminer'],
+  );
+
+  const EventTopicFilter(this.label, this.icon, this.keywords);
+
+  final String label;
+  final IconData icon;
+  final List<String> keywords;
+}

@@ -10,7 +10,7 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 |---|---|
 | **GitHub Repo** | https://github.com/jenjenrosso/locale (`main`: kaynak kod, `gh-pages`: web önizleme + yasal sayfalar + test APK) |
 | **Canlı Web Önizleme** | https://jenjenrosso.github.io/locale/ |
-| **Güncel Test APK (v0.4.0)** | https://jenjenrosso.github.io/locale/downloads/locale-canakkale-v0.4.0.apk |
+| **Güncel Test APK (v0.5.0)** | https://jenjenrosso.github.io/locale/downloads/locale-canakkale-v0.5.0.apk |
 | **Supabase Projesi** | `locale` — Ref: `ixvulaiiyngavbznvhzi`, Bölge: **Frankfurt (`eu-central-1`)** |
 | **Supabase Dashboard** | https://supabase.com/dashboard/project/ixvulaiiyngavbznvhzi |
 | **Paket Adı (Android)** | `com.jenjenrosso.locale` |
@@ -41,10 +41,12 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 - Varsayılan `SUPABASE_URL` ve herkese açık `SUPABASE_ANON_KEY` (publishable key) `lib/core/config/app_config.dart` içine eklendi (gerçek güvenlik RLS ile sağlanır; istenirse `--dart-define-from-file=env.json` ile ezilebilir).
 - Gerçek Android telefonda kayıt, doğrulama, giriş, admin moderasyon ve ilan yayınlama akışları test edildi.
 
-### Faz B — Marka Kimliği, 3 Ayrı Arayüz Mimarisi & Zenginleştirilmiş Paneller (Tamamlandı — `v1.3.0+5` / `v0.4.0`)
+### Faz B — Marka Kimliği, 3 Ayrı Arayüz Mimarisi, Çoklu Filtre & İlan Sitesi CTA (Tamamlandı — `v1.4.0+6` / `v0.5.0`)
 - **Tamamen Ayrı 3 Uygulama Arayüzü (`lib/app/app_mode_provider.dart`, `router.dart`, `theme.dart`):**
   - Üst barlarda mod değiştirme kirliliği yoktur; arayüz geçişleri yalnızca **`Profil` / `Mağazam` / `Yönetim`** ekranlarında yer alır.
-  - **1. Locale Bireysel (Sıcak Krem + Bordo):** Sade 3 sekmeli alt menü (`Keşfet · Kaydedilenler · Profil`). Üst barda yalnızca sol üst marka logosu + sağda şehir seçici bulunur.
+  - **1. Locale Bireysel (Sıcak Krem + Bordo):** Sade 3 sekmeli alt menü (`Keşfet · Kaydedilenler · Profil`). Üst barda yalnızca sol üst marka logosu + sağda şehir seçici bulunur (eski üst ilçe şeridi kaldırıldı).
+    - **Birleşik Filtre Şeridi & Alt Pencere (`discover_screen.dart`, `feed_filter_sheet.dart`):** Tüm sekmelerde sol sabit **`Filtrele`** butonu (aktif sayaç rozetli) + yanında sekmeye özel hızlı çipler (`Tümü / Bugün / Bu Hafta Sonu`, çalışma şekli, hızlı kategoriler) ve tek tıkla silinebilen aktif filtre hapları. Alt pencerede **Ücretli/Ücretsiz**, **Tarih**, **İlçe**, **Etkinlik Kategorisi** (Konser, Tiyatro, Sergi, Stand-up, Çocuk, Atölye) ve **Kurum/Mekân Kategorisi** filtreleri.
+    - **İlan Detayı Kaynak Sitesi Butonu (`post_detail_screen.dart`, `feed_post.dart`):** Açıklama sonundaki ham `Kaynak: ... — https://...` URL metni temizlenir; yerine tıklanabilir **`İlan Sitesine Git` / `Bilet & Siteye Git`** kartı ve WhatsApp'ı olmayan kaynak bağlantılı ilanlarda alt aksiyon barında birincil **`Bilet & Detay` / `Siteye Git`** butonu sunulur.
   - **2. Locale Kurumsal (Koyu Antrasit + Slate + Bordo):** Simetrik alt menü (`İlanlarım · [ + ] · Mağazam`). Zenginleştirilmiş kurumsal araçlar:
     - `İlanlarım`: Toplam görüntülenme / aksiyon / **dönüşüm oranı (%)** şeridi, **48 saat içinde bitecek ilanlar** uyarı bandı, ilan başına dönüşüm rozeti, yayındaki ilanlarda **Önizle** ve **Paylaş** butonları.
     - `Mağazam`: **Profil doluluk ve kalite skoru (%0–100)** + eksik alan hızlı tamamlama çipleri, **Hızlı İlan Şablonları** (Kampanya / Etkinlik / İş İlanı ön-seçili editör), **İletişim Kanalı Dağılımı** grafiği (WhatsApp / Arama / Yol Tarifi / Paylaşım) ve **En Çok İlgi Gören İlan** kartı.

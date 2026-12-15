@@ -28,6 +28,18 @@ final selectedDistrictProvider =
   SelectedDistrictNotifier.new,
 );
 
+class SelectedBusinessCategoryNotifier extends Notifier<BusinessCategory?> {
+  @override
+  BusinessCategory? build() => null;
+
+  void select(BusinessCategory? category) => state = category;
+}
+
+final selectedBusinessCategoryProvider =
+    NotifierProvider<SelectedBusinessCategoryNotifier, BusinessCategory?>(
+  SelectedBusinessCategoryNotifier.new,
+);
+
 class EventDateFilterNotifier extends Notifier<EventDateFilter> {
   @override
   EventDateFilter build() => EventDateFilter.all;
@@ -38,6 +50,30 @@ class EventDateFilterNotifier extends Notifier<EventDateFilter> {
 final selectedEventDateFilterProvider =
     NotifierProvider<EventDateFilterNotifier, EventDateFilter>(
   EventDateFilterNotifier.new,
+);
+
+class EventPriceFilterNotifier extends Notifier<EventPriceFilter> {
+  @override
+  EventPriceFilter build() => EventPriceFilter.all;
+
+  void select(EventPriceFilter filter) => state = filter;
+}
+
+final selectedEventPriceFilterProvider =
+    NotifierProvider<EventPriceFilterNotifier, EventPriceFilter>(
+  EventPriceFilterNotifier.new,
+);
+
+class EventTopicFilterNotifier extends Notifier<EventTopicFilter?> {
+  @override
+  EventTopicFilter? build() => null;
+
+  void select(EventTopicFilter? topic) => state = topic;
+}
+
+final selectedEventTopicFilterProvider =
+    NotifierProvider<EventTopicFilterNotifier, EventTopicFilter?>(
+  EventTopicFilterNotifier.new,
 );
 
 class WorkTypeFilterNotifier extends Notifier<WorkType?> {
@@ -110,9 +146,16 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
     }
 
     final district = ref.watch(selectedDistrictProvider);
+    final businessCategory = ref.watch(selectedBusinessCategoryProvider);
     final eventDateFilter = postType == PostType.event
         ? ref.watch(selectedEventDateFilterProvider)
         : EventDateFilter.all;
+    final eventPriceFilter = postType == PostType.event
+        ? ref.watch(selectedEventPriceFilterProvider)
+        : EventPriceFilter.all;
+    final eventTopicFilter = postType == PostType.event
+        ? ref.watch(selectedEventTopicFilterProvider)
+        : null;
     final workType = postType == PostType.job
         ? ref.watch(selectedWorkTypeFilterProvider)
         : null;
@@ -122,7 +165,10 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
       cityId: cityId,
       type: postType,
       district: district,
+      businessCategory: businessCategory,
       eventDateFilter: eventDateFilter,
+      eventPriceFilter: eventPriceFilter,
+      eventTopicFilter: eventTopicFilter,
       workType: workType,
       page: 0,
     );
@@ -153,9 +199,16 @@ class FeedListNotifier extends AsyncNotifier<FeedListState> {
             cityId: cityId,
             type: postType,
             district: ref.read(selectedDistrictProvider),
+            businessCategory: ref.read(selectedBusinessCategoryProvider),
             eventDateFilter: postType == PostType.event
                 ? ref.read(selectedEventDateFilterProvider)
                 : EventDateFilter.all,
+            eventPriceFilter: postType == PostType.event
+                ? ref.read(selectedEventPriceFilterProvider)
+                : EventPriceFilter.all,
+            eventTopicFilter: postType == PostType.event
+                ? ref.read(selectedEventTopicFilterProvider)
+                : null,
             workType: postType == PostType.job
                 ? ref.read(selectedWorkTypeFilterProvider)
                 : null,

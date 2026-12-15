@@ -70,6 +70,73 @@ abstract class FeedPost with _$FeedPost {
       _nonEmpty(meta['location_maps_url'] as String?) ??
       _nonEmpty(businessMapsUrl);
 
+  static final RegExp _urlInTextRe = RegExp(r'https?://[^\s\)\]>"]+');
+  static final RegExp _trailingAttributionRe = RegExp(
+    r'\s*(?:Kaynak\s*:\s*[^\n]*?https?://\S+[^\n]*)\s*$',
+    caseSensitive: false,
+  );
+  static final RegExp _attributionNameRe = RegExp(
+    r'Kaynak\s*:\s*([^—\-\n]+?)\s*[—\-]\s*https?://',
+    caseSensitive: false,
+  );
+
+  /// İlanın harici kaynak/bilet web adresi (varsa sentetik `#...` dedupe parçasını temizler).
+  String? get sourceUrl {
+    final fromMeta = _nonEmpty(meta['source_url'] as String?);
+    if (fromMeta != null) {
+      final cleaned = _normalizeHttpUrl(fromMeta);
+      if (cleaned != null) return cleaned;
+    }
+
+    final match = _urlInTextRe.firstMatch(description);
+    if (match != null) {
+      final raw = match.group(0)!.replaceAll(RegExp(r'[.,;!?]+$'), '');
+      return _normalizeHttpUrl(raw);
+    }
+    return null;
+  }
+
+  /// Kaynak sitenin kullanıcıya gösterilecek kısa adı (örn. "Enjoyvent", "Çanakkale Belediyesi").
+  String? get sourceName {
+    final fromMeta = _nonEmpty(meta['source_name'] as String?);
+    if (fromMeta != null) return fromMeta;
+
+    final match = _attributionNameRe.firstMatch(description);
+    if (match != null) {
+      final parsed = _nonEmpty(match.group(1));
+      if (parsed != null) return parsed;
+    }
+
+    return sourceHost;
+  }
+
+  /// Kaynak URL'nin sade alan adı (örn. `enjoyvent.com`, `canakkale.bel.tr`).
+  String? get sourceHost {
+    final url = sourceUrl;
+    if (url == null) return null;
+    final host = Uri.tryParse(url)?.host.trim();
+    if (host == null || host.isEmpty) return null;
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
+
+  /// Kaynak site butonu ayrıca gösterildiğinde açıklama sonundaki ham URL satırını gizler.
+  String get displayDescription {
+    final trimmed = description.trim();
+    if (sourceUrl == null) return trimmed;
+    final stripped = trimmed.replaceFirst(_trailingAttributionRe, '').trim();
+    return stripped.isEmpty ? trimmed : stripped;
+  }
+
+  String? _normalizeHttpUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null ||
+        !(uri.scheme == 'http' || uri.scheme == 'https') ||
+        uri.host.isEmpty) {
+      return null;
+    }
+    return uri.removeFragment().toString();
+  }
+
   String? _nonEmpty(String? v) {
     final trimmed = v?.trim();
     return (trimmed == null || trimmed.isEmpty) ? null : trimmed;

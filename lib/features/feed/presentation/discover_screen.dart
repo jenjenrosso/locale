@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
@@ -13,6 +13,7 @@ import '../../cities/presentation/cities_providers.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
 import 'feed_providers.dart';
+import 'widgets/feed_filter_sheet.dart';
 import 'widgets/post_card.dart';
 
 class DiscoverScreen extends ConsumerStatefulWidget {
@@ -42,12 +43,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   Widget build(BuildContext context) {
     final selectedCity = ref.watch(selectedCityProvider);
     final selectedCityId = ref.watch(selectedCityIdProvider);
-    final selectedDistrict = ref.watch(selectedDistrictProvider);
     final theme = Theme.of(context);
 
     final cityLabel = selectedCity?.name ??
-        (selectedCityId == 'canakkale' ? 'Çanakkale' : (selectedCityId ?? 'Şehir Seç'));
-    final districts = selectedCity?.districts ?? const <String>[];
+        (selectedCityId == 'canakkale'
+            ? 'Çanakkale'
+            : (selectedCityId ?? 'Şehir Seç'));
 
     return Scaffold(
       appBar: AppBar(
@@ -123,56 +124,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
             ),
           ],
         ),
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(districts.isNotEmpty ? 98 : 48),
-          child: Column(
-            children: [
-              if (districts.isNotEmpty)
-                SizedBox(
-                  height: 46,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: districts.length + 1,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final isAll = index == 0;
-                      final district = isAll ? null : districts[index - 1];
-                      final selected = selectedDistrict == district;
-                      return ChoiceChip(
-                        label: Text(
-                          isAll ? AppStrings.allDistricts : district!,
-                        ),
-                        selected: selected,
-                        onSelected: (_) {
-                          ref
-                              .read(selectedDistrictProvider.notifier)
-                              .select(district);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              TabBar(
-                controller: _tabController,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 14,
-                ),
-                tabs: [
-                  for (final type in PostType.values)
-                    Tab(text: type.tabLabel),
-                ],
-              ),
-            ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
           ),
+          unselectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w500,
+            fontSize: 14,
+          ),
+          tabs: [
+            for (final type in PostType.values) Tab(text: type.tabLabel),
+          ],
         ),
       ),
       body: ResponsiveCenter(
@@ -258,16 +222,49 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
     context.push('/business-apply');
   }
 
+  void _clearTabFilters() {
+    ref.read(selectedDistrictProvider.notifier).select(null);
+    ref.read(selectedBusinessCategoryProvider.notifier).select(null);
+    if (widget.postType == PostType.event) {
+      ref
+          .read(selectedEventDateFilterProvider.notifier)
+          .select(EventDateFilter.all);
+      ref
+          .read(selectedEventPriceFilterProvider.notifier)
+          .select(EventPriceFilter.all);
+      ref.read(selectedEventTopicFilterProvider.notifier).select(null);
+    } else if (widget.postType == PostType.job) {
+      ref.read(selectedWorkTypeFilterProvider.notifier).select(null);
+    }
+  }
+
+  bool _hasActiveFilters() {
+    if (ref.watch(selectedDistrictProvider) != null) return true;
+    if (ref.watch(selectedBusinessCategoryProvider) != null) return true;
+    if (widget.postType == PostType.event) {
+      if (ref.watch(selectedEventDateFilterProvider) != EventDateFilter.all) {
+        return true;
+      }
+      if (ref.watch(selectedEventPriceFilterProvider) != EventPriceFilter.all) {
+        return true;
+      }
+      if (ref.watch(selectedEventTopicFilterProvider) != null) return true;
+    } else if (widget.postType == PostType.job) {
+      if (ref.watch(selectedWorkTypeFilterProvider) != null) return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final feedAsync = ref.watch(feedListProvider(widget.postType));
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
+    final hasFilters = _hasActiveFilters();
 
     return Column(
       children: [
-        if (widget.postType == PostType.event) const _EventQuickFilters(),
-        if (widget.postType == PostType.job) const _JobQuickFilters(),
+        _FeedFilterBar(postType: widget.postType),
         Expanded(
           child: feedAsync.when(
             loading: () => const FeedLoadingSkeleton(),
@@ -284,13 +281,23 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [
                       const SizedBox(height: 36),
-                      EmptyStateView(
-                        icon: widget.postType.icon,
-                        title: AppStrings.emptyFeedTitle,
-                        subtitle: AppStrings.emptyFeedSubtitle,
-                        actionLabel: AppStrings.emptyFeedBusinessCta,
-                        onAction: _onBusinessCta,
-                      ),
+                      if (hasFilters)
+                        EmptyStateView(
+                          icon: Icons.filter_alt_off_outlined,
+                          title: 'Seçili filtrelere uygun ilan yok',
+                          subtitle:
+                              'Filtreleri gevşeterek şehirdeki diğer güncel ilanları görebilirsin.',
+                          actionLabel: 'Filtreleri Temizle',
+                          onAction: _clearTabFilters,
+                        )
+                      else
+                        EmptyStateView(
+                          icon: widget.postType.icon,
+                          title: AppStrings.emptyFeedTitle,
+                          subtitle: AppStrings.emptyFeedSubtitle,
+                          actionLabel: AppStrings.emptyFeedBusinessCta,
+                          onAction: _onBusinessCta,
+                        ),
                     ],
                   ),
                 );
@@ -303,7 +310,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
                 child: ListView.separated(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                   itemCount:
                       feedState.items.length + (feedState.isLoadingMore ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 14),
@@ -332,58 +339,244 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   }
 }
 
-class _EventQuickFilters extends ConsumerWidget {
-  const _EventQuickFilters();
+/// Tüm sekmelerde sabit sol "Filtrele" butonu + yatay kaydırılabilir hızlı filtre çipleri
+/// ve aktif filtre rozetleri.
+class _FeedFilterBar extends ConsumerWidget {
+  const _FeedFilterBar({required this.postType});
+
+  final PostType postType;
+
+  static const _quickCampaignCategories = <BusinessCategory>[
+    BusinessCategory.kafe,
+    BusinessCategory.restoran,
+    BusinessCategory.magaza,
+    BusinessCategory.sporSalonu,
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(selectedEventDateFilterProvider);
-    return SizedBox(
-      height: 46,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-        scrollDirection: Axis.horizontal,
-        itemCount: EventDateFilter.values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final filter = EventDateFilter.values[index];
-          return FilterChip(
+    final theme = Theme.of(context);
+    final selectedDistrict = ref.watch(selectedDistrictProvider);
+    final selectedCategory = ref.watch(selectedBusinessCategoryProvider);
+    final eventDate = ref.watch(selectedEventDateFilterProvider);
+    final eventPrice = ref.watch(selectedEventPriceFilterProvider);
+    final eventTopic = ref.watch(selectedEventTopicFilterProvider);
+    final workType = ref.watch(selectedWorkTypeFilterProvider);
+
+    var activeCount = 0;
+    if (selectedDistrict != null) activeCount++;
+    if (selectedCategory != null) activeCount++;
+    if (postType == PostType.event) {
+      if (eventDate != EventDateFilter.all) activeCount++;
+      if (eventPrice != EventPriceFilter.all) activeCount++;
+      if (eventTopic != null) activeCount++;
+    } else if (postType == PostType.job) {
+      if (workType != null) activeCount++;
+    }
+
+    final chips = <Widget>[];
+
+    // 1. Sekmeye özel hızlı filtre çipleri
+    if (postType == PostType.event) {
+      for (final filter in EventDateFilter.values) {
+        chips.add(
+          FilterChip(
             label: Text(filter.label),
-            selected: current == filter,
-            onSelected: (_) {
-              ref.read(selectedEventDateFilterProvider.notifier).select(filter);
-            },
-          );
-        },
+            selected: eventDate == filter,
+            onSelected: (_) =>
+                ref.read(selectedEventDateFilterProvider.notifier).select(filter),
+          ),
+        );
+      }
+    } else if (postType == PostType.job) {
+      final options = <WorkType?>[null, ...WorkType.values];
+      for (final wt in options) {
+        chips.add(
+          FilterChip(
+            label: Text(wt?.label ?? AppStrings.allDistricts),
+            selected: workType == wt,
+            onSelected: (_) =>
+                ref.read(selectedWorkTypeFilterProvider.notifier).select(wt),
+          ),
+        );
+      }
+    } else {
+      // Kampanyalar sekmesinde hızlı kategori çipleri
+      chips.add(
+        FilterChip(
+          label: const Text(AppStrings.allDistricts),
+          selected: selectedCategory == null,
+          onSelected: (_) =>
+              ref.read(selectedBusinessCategoryProvider.notifier).select(null),
+        ),
+      );
+      for (final cat in _quickCampaignCategories) {
+        chips.add(
+          FilterChip(
+            label: Text(cat.label),
+            selected: selectedCategory == cat,
+            onSelected: (_) => ref
+                .read(selectedBusinessCategoryProvider.notifier)
+                .select(selectedCategory == cat ? null : cat),
+          ),
+        );
+      }
+    }
+
+    // 2. Modal'dan seçilmiş ek aktif filtreleri tek tıkla silinebilir hap olarak göster
+    if (postType == PostType.event && eventPrice != EventPriceFilter.all) {
+      chips.add(
+        InputChip(
+          label: Text(eventPrice.label),
+          selected: true,
+          onDeleted: () => ref
+              .read(selectedEventPriceFilterProvider.notifier)
+              .select(EventPriceFilter.all),
+        ),
+      );
+    }
+    if (postType == PostType.event && eventTopic != null) {
+      chips.add(
+        InputChip(
+          label: Text(eventTopic.label),
+          selected: true,
+          onDeleted: () =>
+              ref.read(selectedEventTopicFilterProvider.notifier).select(null),
+        ),
+      );
+    }
+    if (selectedDistrict != null) {
+      chips.add(
+        InputChip(
+          avatar: const Icon(Icons.place_outlined, size: 15),
+          label: Text(selectedDistrict),
+          selected: true,
+          onDeleted: () =>
+              ref.read(selectedDistrictProvider.notifier).select(null),
+        ),
+      );
+    }
+    if (selectedCategory != null &&
+        !(postType == PostType.campaign &&
+            _quickCampaignCategories.contains(selectedCategory))) {
+      chips.add(
+        InputChip(
+          label: Text(selectedCategory.label),
+          selected: true,
+          onDeleted: () =>
+              ref.read(selectedBusinessCategoryProvider.notifier).select(null),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          // Sol sabit Filtrele butonu (hiçbir sekmede kaybolmaz)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, top: 8, bottom: 4),
+            child: _FilterTriggerButton(
+              activeCount: activeCount,
+              onTap: () => showFeedFilterSheet(
+                context: context,
+                postType: postType,
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 22,
+            margin: const EdgeInsets.only(left: 10, top: 4),
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
+          ),
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(10, 8, 16, 4),
+              scrollDirection: Axis.horizontal,
+              itemCount: chips.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) => chips[index],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _JobQuickFilters extends ConsumerWidget {
-  const _JobQuickFilters();
+class _FilterTriggerButton extends StatelessWidget {
+  const _FilterTriggerButton({
+    required this.activeCount,
+    required this.onTap,
+  });
+
+  final int activeCount;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(selectedWorkTypeFilterProvider);
-    final options = <WorkType?>[null, ...WorkType.values];
-    return SizedBox(
-      height: 46,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-        scrollDirection: Axis.horizontal,
-        itemCount: options.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final wt = options[index];
-          return FilterChip(
-            label: Text(wt?.label ?? AppStrings.allDistricts),
-            selected: current == wt,
-            onSelected: (_) {
-              ref.read(selectedWorkTypeFilterProvider.notifier).select(wt);
-            },
-          );
-        },
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isActive = activeCount > 0;
+
+    return Material(
+      color: isActive ? theme.colorScheme.primary : Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isActive
+                  ? theme.colorScheme.primary
+                  : const Color(0xFFDCD2C8),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 16,
+                color: isActive ? Colors.white : theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Filtrele',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isActive ? Colors.white : theme.colorScheme.onSurface,
+                ),
+              ),
+              if (isActive) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$activeCount',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

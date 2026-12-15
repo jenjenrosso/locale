@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/config/app_config.dart';
@@ -13,6 +13,7 @@ import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
+import '../../../core/widgets/responsive_center.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/feed_post.dart';
@@ -128,6 +129,17 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
   }
 
+  Future<void> _onOpenSourceUrl(FeedPost post) async {
+    final url = post.sourceUrl;
+    if (url == null) return;
+    final ok = await ExternalLauncher.openWebUrl(url);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('İlan sitesi açılamadı.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final postAsync = ref.watch(postDetailProvider(widget.postId));
@@ -162,6 +174,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
         final theme = Theme.of(context);
         final accent = AppTheme.accentForPostType(post.postType);
+        final hasSourceUrl = post.sourceUrl != null;
 
         return Scaffold(
           appBar: AppBar(
@@ -212,134 +225,253 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             onWhatsApp: post.businessWhatsappPhone != null
                 ? () => _onWhatsApp(post)
                 : null,
+            onOpenSource: hasSourceUrl ? () => _onOpenSourceUrl(post) : null,
             onCall: () => _onCall(post),
             onDirections: post.effectiveMapsUrl != null
                 ? () => _onDirections(post)
                 : null,
           ),
-          body: ListView(
-            padding: const EdgeInsets.only(bottom: 24),
-            children: [
-              if (post.imageUrl != null && post.imageUrl!.isNotEmpty)
-                AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: CachedNetworkImage(
-                    imageUrl: post.imageUrl!,
-                    fit: BoxFit.cover,
-                    placeholder: (_, _) => Container(
-                      color: accent.withValues(alpha: 0.08),
-                      child: const Center(child: CircularProgressIndicator()),
-                    ),
-                    errorWidget: (_, _, _) => Container(
-                      color: accent.withValues(alpha: 0.08),
-                      child: Icon(
-                        post.postType.icon,
-                        size: 48,
-                        color: accent.withValues(alpha: 0.5),
+          body: ResponsiveCenter(
+            maxWidth: 760,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                if (post.imageUrl != null && post.imageUrl!.isNotEmpty)
+                  AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: CachedNetworkImage(
+                      imageUrl: post.imageUrl!,
+                      fit: BoxFit.cover,
+                      placeholder: (_, _) => Container(
+                        color: accent.withValues(alpha: 0.08),
+                        child: const Center(child: CircularProgressIndicator()),
+                      ),
+                      errorWidget: (_, _, _) => Container(
+                        color: accent.withValues(alpha: 0.08),
+                        child: Icon(
+                          post.postType.icon,
+                          size: 48,
+                          color: accent.withValues(alpha: 0.5),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        StatusPill(
-                          label: post.postType.singularLabel,
-                          icon: post.postType.icon,
-                          backgroundColor: accent.withValues(alpha: 0.12),
-                          foregroundColor: accent,
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          StatusPill(
+                            label: post.postType.singularLabel,
+                            icon: post.postType.icon,
+                            backgroundColor: accent.withValues(alpha: 0.12),
+                            foregroundColor: accent,
+                          ),
+                          if (post.discountBadge != null)
+                            StatusPill(
+                              label: post.discountBadge!,
+                              backgroundColor: const Color(0xFFFFF1E6),
+                              foregroundColor: const Color(0xFFB54708),
+                            ),
+                          if (post.workType != null)
+                            StatusPill(
+                              label: post.workType!.label,
+                              backgroundColor: const Color(0xFFE7F6EC),
+                              foregroundColor: const Color(0xFF0F7A43),
+                            ),
+                          if (post.postType == PostType.event &&
+                              post.priceText != null)
+                            StatusPill(
+                              label: post.isFreeEvent ? 'Ücretsiz' : 'Ücretli',
+                              backgroundColor: post.isFreeEvent
+                                  ? const Color(0xFFE7F6EC)
+                                  : const Color(0xFFF3EEFD),
+                              foregroundColor: post.isFreeEvent
+                                  ? const Color(0xFF0F7A43)
+                                  : AppTheme.eventAccent,
+                            ),
+                          StatusPill(
+                            label: DateFormatters.formatRemaining(post.expiresAt),
+                            backgroundColor:
+                                theme.colorScheme.surfaceContainerHighest,
+                            foregroundColor: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        post.title,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          height: 1.2,
                         ),
-                        if (post.discountBadge != null)
-                          StatusPill(
-                            label: post.discountBadge!,
-                            backgroundColor: const Color(0xFFFFF1E6),
-                            foregroundColor: const Color(0xFFB54708),
-                          ),
-                        if (post.workType != null)
-                          StatusPill(
-                            label: post.workType!.label,
-                            backgroundColor: const Color(0xFFE7F6EC),
-                            foregroundColor: const Color(0xFF0F7A43),
-                          ),
-                        StatusPill(
-                          label: DateFormatters.formatRemaining(post.expiresAt),
-                          backgroundColor:
-                              theme.colorScheme.surfaceContainerHighest,
-                          foregroundColor: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 16),
+                      _PostMetaInfoCard(post: post),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Detaylar',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SelectableText(
+                        post.displayDescription,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          height: 1.55,
+                        ),
+                      ),
+                      if (hasSourceUrl) ...[
+                        const SizedBox(height: 18),
+                        _SourceWebsiteCard(
+                          post: post,
+                          onOpen: () => _onOpenSourceUrl(post),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      post.title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _PostMetaInfoCard(post: post),
-                    const SizedBox(height: 18),
-                    Text(
-                      'Detaylar',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SelectableText(
-                      post.description,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        height: 1.55,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    Text(
-                      'Yayınlayan Kurum / İşletme',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                      const SizedBox(height: 22),
+                      Text(
+                        'Yayınlayan Kurum / İşletme',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        leading: BusinessAvatar(
-                          name: post.businessName,
-                          logoUrl: post.businessLogoUrl,
-                          radius: 22,
-                        ),
-                        title: Text(
-                          post.businessName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '${post.categoryEnum.label} • ${post.businessDistrict}, ${post.cityName}',
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () =>
-                            context.push('/business/${post.businessId}'),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          leading: BusinessAvatar(
+                            name: post.businessName,
+                            logoUrl: post.businessLogoUrl,
+                            radius: 22,
+                          ),
+                          title: Text(
+                            post.businessName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${post.categoryEnum.label} • ${post.businessDistrict}, ${post.cityName}',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () =>
+                              context.push('/business/${post.businessId}'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Ham URL metni yerine ilan/bilet/kaynak sitesine yönlendiren etkileşimli kart.
+class _SourceWebsiteCard extends StatelessWidget {
+  const _SourceWebsiteCard({
+    required this.post,
+    required this.onOpen,
+  });
+
+  final FeedPost post;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isPaidEvent = post.postType == PostType.event && !post.isFreeEvent;
+    final accent = AppTheme.accentForPostType(post.postType);
+    final sourceLabel = post.sourceName ?? 'İlan Kaynağı';
+    final host = post.sourceHost;
+    final ctaLabel = isPaidEvent ? 'Bilet & Siteye Git' : 'İlan Sitesine Git';
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: accent.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isPaidEvent
+                          ? Icons.confirmation_number_outlined
+                          : Icons.language_rounded,
+                      size: 20,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Kaynak: $sourceLabel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (host != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            host,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: onOpen,
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 44),
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(ctaLabel),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -458,18 +590,27 @@ class _BottomActionBar extends StatelessWidget {
   const _BottomActionBar({
     required this.post,
     required this.onWhatsApp,
+    required this.onOpenSource,
     required this.onCall,
     required this.onDirections,
   });
 
   final FeedPost post;
   final VoidCallback? onWhatsApp;
+  final VoidCallback? onOpenSource;
   final VoidCallback onCall;
   final VoidCallback? onDirections;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isPaidEvent = post.postType == PostType.event && !post.isFreeEvent;
+    final accent = AppTheme.accentForPostType(post.postType);
+
+    // Otomatik etkinlik veya WhatsApp'ı olmayan web bağlantılı ilanlarda
+    // birincil aksiyon doğrudan "Siteye Git / Bilet & Detay" olur.
+    final preferSourcePrimary = onWhatsApp == null && onOpenSource != null;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -485,46 +626,89 @@ class _BottomActionBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(
             children: [
-              if (onWhatsApp != null) ...[
+              if (preferSourcePrimary) ...[
                 Expanded(
                   flex: 2,
                   child: FilledButton.icon(
-                    onPressed: onWhatsApp,
+                    onPressed: onOpenSource,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF15803D),
+                      backgroundColor: accent,
                       foregroundColor: Colors.white,
                     ),
-                    icon: const Icon(Icons.chat_rounded, size: 18),
-                    label: const Text(AppStrings.whatsappCta),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: onWhatsApp == null
-                    ? FilledButton.icon(
-                        onPressed: onCall,
-                        icon: const Icon(Icons.call_rounded, size: 18),
-                        label: const Text(AppStrings.callCta),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: onCall,
-                        icon: const Icon(Icons.call_outlined, size: 18),
-                        label: const Text(AppStrings.callCta),
-                      ),
-              ),
-              if (onDirections != null) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onDirections,
-                    icon: const Icon(Icons.directions_outlined, size: 18),
-                    label: const Text(
-                      'Tarif',
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: Text(
+                      isPaidEvent ? 'Bilet & Detay' : 'Siteye Git',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
+                if (onDirections != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onDirections,
+                      icon: const Icon(Icons.directions_outlined, size: 18),
+                      label: const Text(
+                        'Tarif',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: AppStrings.callCta,
+                  onPressed: onCall,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.call_outlined, size: 20),
+                ),
+              ] else ...[
+                if (onWhatsApp != null) ...[
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: onWhatsApp,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF15803D),
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      label: const Text(AppStrings.whatsappCta),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: onWhatsApp == null
+                      ? FilledButton.icon(
+                          onPressed: onCall,
+                          icon: const Icon(Icons.call_rounded, size: 18),
+                          label: const Text(AppStrings.callCta),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: onCall,
+                          icon: const Icon(Icons.call_outlined, size: 18),
+                          label: const Text(AppStrings.callCta),
+                        ),
+                ),
+                if (onDirections != null) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onDirections,
+                      icon: const Icon(Icons.directions_outlined, size: 18),
+                      label: const Text(
+                        'Tarif',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),

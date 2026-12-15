@@ -15,7 +15,10 @@ class FeedRepository {
     required String cityId,
     required PostType type,
     String? district,
+    BusinessCategory? businessCategory,
     EventDateFilter eventDateFilter = EventDateFilter.all,
+    EventPriceFilter eventPriceFilter = EventPriceFilter.all,
+    EventTopicFilter? eventTopicFilter,
     WorkType? workType,
     int page = 0,
   }) async {
@@ -29,13 +32,30 @@ class FeedRepository {
       query = query.eq('district', district);
     }
 
-    if (type == PostType.event && eventDateFilter != EventDateFilter.all) {
-      final range = eventDateFilter == EventDateFilter.today
-          ? DateFormatters.todayRangeUtc()
-          : DateFormatters.thisWeekendRangeUtc();
-      query = query
-          .gte('event_start_at', range.start.toIso8601String())
-          .lt('event_start_at', range.end.toIso8601String());
+    if (businessCategory != null) {
+      query = query.eq('business_category', businessCategory.value);
+    }
+
+    if (type == PostType.event) {
+      if (eventDateFilter != EventDateFilter.all) {
+        final range = eventDateFilter == EventDateFilter.today
+            ? DateFormatters.todayRangeUtc()
+            : DateFormatters.thisWeekendRangeUtc();
+        query = query
+            .gte('event_start_at', range.start.toIso8601String())
+            .lt('event_start_at', range.end.toIso8601String());
+      }
+      if (eventPriceFilter.value != null) {
+        query = query.filter('meta->>price_type', 'eq', eventPriceFilter.value);
+      }
+      if (eventTopicFilter != null && eventTopicFilter.keywords.isNotEmpty) {
+        final clauses = <String>[];
+        for (final kw in eventTopicFilter.keywords) {
+          clauses.add('title.ilike.%$kw%');
+          clauses.add('description.ilike.%$kw%');
+        }
+        query = query.or(clauses.join(','));
+      }
     }
 
     if (type == PostType.job && workType != null) {
