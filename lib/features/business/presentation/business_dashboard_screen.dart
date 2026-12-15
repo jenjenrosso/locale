@@ -2,19 +2,28 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/app_mode_provider.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
+import '../../../core/widgets/responsive_center.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../domain/business_post.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
 
 class BusinessDashboardScreen extends ConsumerWidget {
-  const BusinessDashboardScreen({super.key});
+  const BusinessDashboardScreen({
+    super.key,
+    this.embeddedInShell = false,
+  });
+
+  /// Kurumsal alt menü içinde gösterildiğinde ortadaki yuvarlak `+` butonu
+  /// yeni ilan eklemeyi üstlendiği için ayrıca FAB gösterilmez.
+  final bool embeddedInShell;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,13 +34,94 @@ class BusinessDashboardScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('İşletme Panelim'),
+          titleSpacing: 16,
+          title: Row(
+            children: [
+              ClipOval(
+                child: Image.asset(
+                  'assets/icon/locale_logo.png',
+                  width: 30,
+                  height: 30,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 9),
+              const Text(
+                'locale',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 19,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.brandCrimson,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'KURUMSAL',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+            ],
+          ),
           actions: [
-            IconButton(
-              tooltip: 'Kurumsal Profili Düzenle',
-              onPressed: () => context.push('/business-apply?edit=1'),
-              icon: const Icon(Icons.edit_outlined),
-            ),
+            if (embeddedInShell)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: InkWell(
+                  onTap: () => ref
+                      .read(selectedAppModeProvider.notifier)
+                      .switchToIndividual(),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Bireysel',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'Kurumsal Profili Düzenle',
+                onPressed: () => context.push('/business-apply?edit=1'),
+                icon: const Icon(Icons.edit_outlined),
+              ),
           ],
           bottom: const TabBar(
             tabs: [
@@ -40,11 +130,13 @@ class BusinessDashboardScreen extends ConsumerWidget {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => context.push('/post-editor'),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Yeni İlan'),
-        ),
+        floatingActionButton: embeddedInShell
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => context.push('/post-editor'),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Yeni İlan'),
+              ),
         body: businessAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => ErrorStateView(
@@ -76,36 +168,38 @@ class BusinessDashboardScreen extends ConsumerWidget {
                 final inactivePosts =
                     allPosts.where((p) => !p.isCurrentlyActive).toList();
 
-                return Column(
-                  children: [
-                    _DashboardHeaderBar(
-                      businessName: business.name,
-                      logoUrl: business.logoUrl,
-                      activeCount: activePosts.length,
-                    ),
-                    Expanded(
-                      child: TabBarView(
-                        children: [
-                          _PostsListTab(
-                            posts: activePosts,
-                            isActiveTab: true,
-                            onRefresh: () async {
-                              ref.invalidate(myBusinessPostsProvider);
-                              await ref.read(myBusinessPostsProvider.future);
-                            },
-                          ),
-                          _PostsListTab(
-                            posts: inactivePosts,
-                            isActiveTab: false,
-                            onRefresh: () async {
-                              ref.invalidate(myBusinessPostsProvider);
-                              await ref.read(myBusinessPostsProvider.future);
-                            },
-                          ),
-                        ],
+                return ResponsiveCenter(
+                  child: Column(
+                    children: [
+                      _DashboardHeaderBar(
+                        businessName: business.name,
+                        logoUrl: business.logoUrl,
+                        activeCount: activePosts.length,
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: TabBarView(
+                          children: [
+                            _PostsListTab(
+                              posts: activePosts,
+                              isActiveTab: true,
+                              onRefresh: () async {
+                                ref.invalidate(myBusinessPostsProvider);
+                                await ref.read(myBusinessPostsProvider.future);
+                              },
+                            ),
+                            _PostsListTab(
+                              posts: inactivePosts,
+                              isActiveTab: false,
+                              onRefresh: () async {
+                                ref.invalidate(myBusinessPostsProvider);
+                                await ref.read(myBusinessPostsProvider.future);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
             );

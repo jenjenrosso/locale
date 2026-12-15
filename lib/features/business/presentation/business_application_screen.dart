@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/app_mode_provider.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -235,13 +236,19 @@ class _BusinessApplicationScreenState
         data: (existing) {
           _prefillIfNeeded(existing, districts);
 
-          // Onaylı hesap başvuru rotasından açıldıysa doğrudan panele yönlendirilebilir.
+          // Onaylı hesap başvuru rotasından açıldıysa doğrudan Kurumsal moda geçilir.
           if (existing != null &&
               existing.isApproved &&
               !widget.isEditProfileMode) {
             return _ApprovedInfoView(
               business: existing,
-              onOpenDashboard: () => context.pushReplacement('/business-dashboard'),
+              onOpenDashboard: () async {
+                await ref
+                    .read(selectedAppModeProvider.notifier)
+                    .switchToBusiness();
+                if (!context.mounted) return;
+                context.go('/biz/posts');
+              },
             );
           }
 

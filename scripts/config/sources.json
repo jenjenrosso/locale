@@ -1,0 +1,94 @@
+{
+  "cities": {
+    "canakkale": {
+      "name": "Çanakkale",
+      "default_district": "Merkez",
+      "districts": [
+        "Merkez",
+        "Kepez",
+        "Biga",
+        "Gelibolu",
+        "Çan",
+        "Ezine",
+        "Ayvacık",
+        "Bozcaada",
+        "Gökçeada",
+        "Bayramiç",
+        "Lapseki",
+        "Yenice",
+        "Eceabat"
+      ],
+      "enjoyvent_city_slug": "canakkale",
+      "etkinlikio_city_id": 22,
+      "belediye_enabled": true,
+      "comu_enabled": true,
+      "venue_district_keywords": {
+        "kepez": "Kepez",
+        "turhan mildon": "Kepez",
+        "hamidiye": "Kepez",
+        "biga": "Biga",
+        "mrg": "Biga",
+        "gelibolu": "Gelibolu",
+        "bozcaada": "Bozcaada",
+        "gökçeada": "Gökçeada",
+        "gokceada": "Gökçeada",
+        "ayvacık": "Ayvacık",
+        "ayvacik": "Ayvacık",
+        "assos": "Ayvacık",
+        "küçükkuyu": "Ayvacık",
+        "kucukkuyu": "Ayvacık",
+        "ezine": "Ezine",
+        "geyikli": "Ezine",
+        "bayramiç": "Bayramiç",
+        "bayramic": "Bayramiç",
+        "lapseki": "Lapseki",
+        "çardak": "Lapseki",
+        "eceabat": "Eceabat",
+        "yenice": "Yenice",
+        "çan ": "Çan",
+        "terzioğlu": "Merkez",
+        "terzioglu": "Merkez",
+        "çomü": "Merkez",
+        "comu": "Merkez",
+        "kent müzesi": "Merkez",
+        "seramik müzesi": "Merkez",
+        "yazar ve sanatçı": "Merkez",
+        "troya kültür": "Merkez",
+        "içdaş": "Merkez",
+        "icdas": "Merkez",
+        "kordon": "Merkez",
+        "the keep": "Merkez",
+        "çimenlik": "Merkez"
+      },
+      "ghost_businesses": {
+        "belediye": {
+          "name": "Çanakkale Belediyesi Kültür & Sanat",
+          "category": "kurum",
+          "district": "Merkez",
+          "phone": "+902864441717",
+          "maps_url": "https://maps.google.com/?q=40.1553,26.4142",
+          "address": "İsmetpaşa Mah. Demircioğlu Cad. No:132, Merkez/Çanakkale",
+          "description": "Çanakkale Belediyesi resmi kültür, sanat, konser, sergi ve tiyatro etkinlik takvimi."
+        },
+        "comu": {
+          "name": "ÇOMÜ Etkinlik & Duyurular",
+          "category": "universite_kulubu",
+          "district": "Merkez",
+          "phone": "+902862180018",
+          "maps_url": "https://maps.google.com/?q=40.1117,26.4210",
+          "address": "Terzioğlu Yerleşkesi, Merkez/Çanakkale",
+          "description": "Çanakkale Onsekiz Mart Üniversitesi konferans, sergi, konser ve öğrenci etkinlik duyuruları."
+        },
+        "tickets": {
+          "name": "Çanakkale Kültür & Sahne Rehberi",
+          "category": "etkinlik_mekani",
+          "district": "Merkez",
+          "phone": "+902864441717",
+          "maps_url": "https://maps.google.com/?q=40.1553,26.4142",
+          "address": "Merkez, Çanakkale",
+          "description": "Çanakkale genelindeki konser, tiyatro, stand-up ve biletli kültür-sanat etkinlikleri derlemesi."
+        }
+      }
+    }
+  }
+}

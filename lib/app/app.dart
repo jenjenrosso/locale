@@ -8,6 +8,7 @@ import '../core/constants/app_strings.dart';
 import '../core/notifications/notification_service.dart';
 import '../core/widgets/brand_splash_overlay.dart';
 import '../core/widgets/setup_required_screen.dart';
+import 'app_mode_provider.dart';
 import 'router.dart';
 import 'theme.dart';
 
@@ -44,7 +45,7 @@ class _LocaleAppState extends ConsumerState<LocaleApp> {
       return MaterialApp(
         title: AppStrings.appName,
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
+        theme: AppTheme.individual(),
         locale: const Locale('tr', 'TR'),
         supportedLocales: const [Locale('tr', 'TR')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -53,10 +54,12 @@ class _LocaleAppState extends ConsumerState<LocaleApp> {
     }
 
     final router = ref.watch(appRouterProvider);
+    final appMode = ref.watch(effectiveAppModeProvider);
+
     return MaterialApp.router(
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
+      theme: appMode.isBusiness ? AppTheme.business() : AppTheme.individual(),
       routerConfig: router,
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],

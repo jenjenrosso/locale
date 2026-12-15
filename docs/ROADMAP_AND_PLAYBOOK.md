@@ -10,11 +10,11 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 |---|---|
 | **GitHub Repo** | https://github.com/jenjenrosso/locale (`main`: kaynak kod, `gh-pages`: web önizleme + yasal sayfalar + test APK) |
 | **Canlı Web Önizleme** | https://jenjenrosso.github.io/locale/ |
-| **Güncel Test APK (v0.2.1)** | https://jenjenrosso.github.io/locale/downloads/locale-canakkale-v0.2.1.apk |
+| **Güncel Test APK (v0.3.0)** | https://jenjenrosso.github.io/locale/downloads/locale-canakkale-v0.3.0.apk |
 | **Supabase Projesi** | `locale` — Ref: `ixvulaiiyngavbznvhzi`, Bölge: **Frankfurt (`eu-central-1`)** |
 | **Supabase Dashboard** | https://supabase.com/dashboard/project/ixvulaiiyngavbznvhzi |
 | **Paket Adı (Android)** | `com.jenjenrosso.locale` |
-| **Marka Renkleri** | Bordo `#8E191F`, Sıcak Krem `#FAF7F2`, Kampanya `#C2511A`, Etkinlik `#5B3FA8`, İş İlanı `#1A6E52` |
+| **Marka Renkleri** | Bireysel: Bordo `#8E191F` + Sıcak Krem `#FAF7F2`; Kurumsal: Antrasit `#1B212C` + Slate `#F2F4F7` + Bordo `#8E191F` |
 | **Yasal Sayfalar (Play Store)** | `/privacy_policy/`, `/kvkk/`, `/terms/`, `/account_delete/` (`https://jenjenrosso.github.io/locale/...`) |
 | **Destek E-postaları** | `mskaraoglu@wensyslab.com`, `mehmetsaitkaraoglu@gmail.com` |
 
@@ -24,12 +24,13 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 
 ### Çekirdek MVP (M0 – M5)
 - **Flutter Mimarisi (`lib/`):** Feature-first katmanlı yapı (`cities`, `feed`, `business`, `profile`, `admin`), State Management **Riverpod**, Routing **GoRouter**, modeller **Freezed + json_serializable** (`snake_case` eşlemeli).
-- **Veritabanı (`supabase/migrations/001_initial_schema.sql`):**
+- **Veritabanı (`supabase/migrations/001_initial_schema.sql`, `002_event_sync.sql`):**
   - 6 tablo: `cities`, `profiles`, `businesses`, `posts`, `saved_posts`, `reports`.
   - 2 `security_invoker` view: `feed_posts` (yalnızca `status='active'`, süresi dolmamış ve onaylı işletmeye ait ilanları döndürür), `admin_reports_view`.
   - Güvenlik trigger'ları: rol yükseltme engeli (`profiles.role`), işletmenin kendini onaylama engeli, reddedilen başvurunun düzenlenince otomatik `pending` olması, `removed` ilanın tekrar açılamaması, işletme başına **en fazla 5 aktif ilan** limiti, kampanya max 14 gün / iş ilanı max 30 gün / etkinlik max 90 gün ileri tarih kısıtları.
   - 6 `SECURITY DEFINER` RPC: `increment_post_view`, `increment_post_action`, `report_post`, `delete_my_account`, `admin_review_business`, `admin_resolve_report`.
   - Storage bucket'ları: `business-logos` ve `post-images` (public read, 1 MB limit, `{auth.uid()}/{uuid}.jpg` yazma politikası).
+  - Otomasyon tekilleştirme indeksi (`002_event_sync.sql`): `meta->>'source_url'` kısmi benzersiz indeks.
 - **Otomatik RLS Güvenlik Testleri (`supabase/tests/run_local_rls_tests.sh`):** Docker üzerinde PostgreSQL 16 başlatıp migration, seed ve tüm güvenlik senaryolarını doğrulayan yerel test paketi.
 - **Seed Verisi (`supabase/seed.sql`):** Çanakkale (aktif, 13 ilçe) + 3 pasif örnek şehir (`balikesir`, `tekirdag`, `eskisehir`) + 3 onaylı hayalet kurum + 6 güncel örnek ilan.
 - **Google Play Zorunlulukları:** Şikayet et akışı, uygulama içi hesap silme (`delete_my_account`), admin moderasyon ekranı, Android 11+ `url_launcher` `<queries>` blokları, Android 13+ `POST_NOTIFICATIONS` izni ve canlı yasal HTML sayfaları.
@@ -40,13 +41,21 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 - Varsayılan `SUPABASE_URL` ve herkese açık `SUPABASE_ANON_KEY` (publishable key) `lib/core/config/app_config.dart` içine eklendi (gerçek güvenlik RLS ile sağlanır; istenirse `--dart-define-from-file=env.json` ile ezilebilir).
 - Gerçek Android telefonda kayıt, doğrulama, giriş, admin moderasyon ve ilan yayınlama akışları test edildi.
 
-### Faz B — Marka Kimliği, Menü ve Arayüz Cilalama (Tamamlandı — `v1.1.1+3` / `v0.2.1`)
-- **Bordo Logo & Tema:** Sıcak bordo (`#8E191F`) + krem (`#FAF7F2`) Material 3 temasına geçildi (`lib/app/theme.dart`).
-- **4 Sekmeli Mobil Alt Menü:** `Keşfet · Kaydedilenler · İşletme · Profil` (`lib/app/router.dart`, `saved_posts_screen.dart`, `business_hub_screen.dart`).
+### Faz B — Marka Kimliği, Bireysel/Kurumsal Arayüz Ayrımı (Tamamlandı — `v1.2.0+4` / `v0.3.0`)
+- **Tamamen Ayrı 2 Uygulama Modu (`lib/app/app_mode_provider.dart`, `router.dart`, `theme.dart`):**
+  - **Locale Bireysel (Sıcak Krem + Bordo):** Sade 3 sekmeli alt menü (`Keşfet · Kaydedilenler · Profil`). Yalnızca onaylı kurumsal hesabı olanlarda üst barda ve Profil'de **`Kurumsal ⇄`** geçişi görünür.
+  - **Locale Kurumsal (Koyu Antrasit + Slate + Bordo):** Bireysel sekmeler tamamen gizlenir; simetrik alt menü (`İlanlarım · [ + ] · Mağazam`), toplam performans özeti (`business_store_screen.dart`) ve üst barda tek tıkla **`Bireysel ⇄`** dönüşü.
 - **Sol Üst Logo & Tam Ekran Bordo Splash:** Android 12+ (`values-v31/styles.xml`) + Flutter açılış katmanı (`brand_splash_overlay.dart`, ~1.8 sn) ve Keşfet ekranında sol üstte logo + sağda şehir seçici.
 - **Android Adaptive Icon:** Tüm Android telefonlarda (yuvarlak/squircle/kare) kenarsız oturan `mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_foreground.png`.
 - **Kart ve Geniş Ekran İyileştirmesi:** Fotoğrafsız ilanlarda kategoriye özel gradyanlı kapak başlığı (`post_card.dart`), web/tablet için `ResponsiveCenter`.
 - **E-posta Doğrulama Deep Link:** `signUpWithEmail` çağrısına mobilde `io.locale.app://login-callback`, webde `https://jenjenrosso.github.io/locale/` eklendi.
+
+### Faz D.1 — Günlük Etkinlik Otomasyonu (Kuruldu)
+- **4 Kaynaklı Modüler Betik (`scripts/sync_events.py`, `scripts/config/sources.json`, `scripts/tests/test_sync_events.py`):**
+  - Ücretsiz/resmî: `Çanakkale Belediyesi Kültür & Sanat` (HTML) + `ÇOMÜ Duyurular` (HTML)
+  - Biletli API/RSS: `Enjoyvent Public API` (JSON, çok seanslı, koordinatlı, 88 şehir destekli) + `Etkinlik.io RSS` (XML, `sehirIds=22`, `.avif` görsel filtresi)
+  - Öncelikli kaynaklar arası dedupe (`belediye > comu > enjoyvent > etkinlikio`), mekân→ilçe düzeltmesi (örn. Turhan Mildon → `Kepez`), 90 gün ve karakter kısıtlarına tam uyum.
+- **GitHub Actions (`.github/workflows/sync-events.yml`):** Her gün 09:00 TR (`0 6 * * *`) + manuel `dry_run` tetikleme. Canlı yazım için GitHub Repo Secrets'a `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` eklenmeli.
 
 ---
 
@@ -55,9 +64,9 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | Faz | Kapsam | Durum |
 |---|---|---|
 | **Faz A** | Canlı Supabase, APK testi, Admin kurulumu | ✅ Tamamlandı |
-| **Faz B** | Bordo tema, 4 sekmeli menü, Adaptive Icon, tam ekran Splash | ✅ Tamamlandı |
+| **Faz B** | Bordo tema, Tamamen ayrı Bireysel / Kurumsal arayüzler, Adaptive Icon, tam ekran Splash | ✅ Tamamlandı |
 | **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
-| **Faz D** | **İçerik & Otomasyon:** GitHub Actions günlük etkinlik otomasyonu, isteğe bağlı Çanakkale Açık Veri konum noktaları (`city_places`), lansman öncesi 30–50 gerçek ilan, Google Play mağaza görselleri (`1024×500` + ekran görüntüleri) | ⏳ Planlandı |
+| **Faz D** | **İçerik & Otomasyon:** GitHub Secrets (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) + `002_event_sync.sql` uygulayıp günlük etkinlik otomasyonunu canlıya almak, isteğe bağlı Çanakkale Açık Veri noktaları, Google Play mağaza görselleri (`1024×500` + ekran görüntüleri) | 🔄 Otomasyon kodu hazır |
 | **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, Play Console Veri Güvenliği & içerik derecelendirme, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
 | **Faz 2** | Yayın sonrası: Edge Function ile haftalık özet bildirimi, deep linkli web ilan önizleme, işletme takibi, metin arama, Çanakkale Şehir Duyuruları, gelir modeli ("Öne Çıkar"), yeni şehirlerin açılması | 🔮 Sonra |
 

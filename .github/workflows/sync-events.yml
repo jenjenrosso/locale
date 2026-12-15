@@ -1,0 +1,73 @@
+name: Günlük Etkinlik Senkronizasyonu
+
+on:
+  schedule:
+    # Her gün Türkiye saati 09:00 (UTC+3 → 06:00 UTC)
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "Şehir slug (ör. canakkale)"
+        required: false
+        default: "canakkale"
+      sources:
+        description: "Kaynaklar (virgülle: belediye,comu,enjoyvent,etkinlikio)"
+        required: false
+        default: "belediye,comu,enjoyvent,etkinlikio"
+      dry_run:
+        description: "Veritabanına yazmadan yalnızca test et"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-events
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıkları yükle
+        run: python -m pip install --upgrade pip requests beautifulsoup4
+
+      - name: Birim testlerini çalıştır
+        run: python -m unittest discover -s scripts/tests -v
+
+      - name: Etkinlikleri senkronize et
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          CITY="${{ github.event.inputs.city || 'canakkale' }}"
+          SOURCES="${{ github.event.inputs.sources || 'belediye,comu,enjoyvent,etkinlikio' }}"
+          EXTRA_FLAGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            EXTRA_FLAGS="--dry-run"
+          fi
+          python scripts/sync_events.py \
+            --city "$CITY" \
+            --sources "$SOURCES" \
+            --output /tmp/sync-events-output.json \
+            $EXTRA_FLAGS
+
+      - name: Senkronizasyon çıktısını yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-events-output
+          path: /tmp/sync-events-output.json
+          if-no-files-found: ignore
+          retention-days: 7

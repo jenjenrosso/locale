@@ -8,6 +8,10 @@ abstract final class AppTheme {
   static const Color brandCrimson = Color(0xFF8E191F);
   static const Color brandCream = Color(0xFFFAF7F2);
 
+  /// Kurumsal çalışma alanı renkleri (bireysel krem temadan net görsel ayrım).
+  static const Color businessSlateDark = Color(0xFF1B212C);
+  static const Color businessSurface = Color(0xFFF2F4F7);
+
   // İlan türlerine özel yüksek kontrastlı vurgu renkleri
   static const Color campaignAccent = Color(0xFFC2511A);
   static const Color eventAccent = Color(0xFF5B3FA8);
@@ -21,7 +25,10 @@ abstract final class AppTheme {
     };
   }
 
-  static ThemeData light() {
+  /// Bireysel keşif arayüzü teması (sıcak krem + bordo).
+  static ThemeData light() => individual();
+
+  static ThemeData individual() {
     final baseScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: Brightness.light,
@@ -34,30 +41,85 @@ abstract final class AppTheme {
       surface: brandCream,
     );
 
+    return _buildTheme(
+      colorScheme: colorScheme,
+      scaffoldBg: brandCream,
+      appBarBg: Colors.white,
+      appBarFg: colorScheme.onSurface,
+      cardBorderColor: const Color(0xFFE8E0D8).withValues(alpha: 0.9),
+      inputBorderColor: const Color(0xFFDCD2C8),
+      tabSelectedColor: colorScheme.primary,
+      tabUnselectedColor: colorScheme.onSurfaceVariant,
+      tabIndicatorColor: colorScheme.primary,
+    );
+  }
+
+  /// Kurumsal işletme arayüzü teması (koyu antrasit üst bar + temiz açık gri yüzey + bordo aksan).
+  static ThemeData business() {
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: seedColor,
+      brightness: Brightness.light,
+    );
+    final colorScheme = baseScheme.copyWith(
+      primary: brandCrimson,
+      onPrimary: Colors.white,
+      primaryContainer: const Color(0xFFF9E5E6),
+      onPrimaryContainer: const Color(0xFF5E0F14),
+      secondary: businessSlateDark,
+      onSecondary: Colors.white,
+      secondaryContainer: const Color(0xFFE2E7F0),
+      onSecondaryContainer: businessSlateDark,
+      surface: businessSurface,
+    );
+
+    return _buildTheme(
+      colorScheme: colorScheme,
+      scaffoldBg: businessSurface,
+      appBarBg: businessSlateDark,
+      appBarFg: Colors.white,
+      cardBorderColor: const Color(0xFFD9DFE7),
+      inputBorderColor: const Color(0xFFCBD4DF),
+      tabSelectedColor: Colors.white,
+      tabUnselectedColor: Colors.white70,
+      tabIndicatorColor: const Color(0xFFF6C2C4),
+    );
+  }
+
+  static ThemeData _buildTheme({
+    required ColorScheme colorScheme,
+    required Color scaffoldBg,
+    required Color appBarBg,
+    required Color appBarFg,
+    required Color cardBorderColor,
+    required Color inputBorderColor,
+    required Color tabSelectedColor,
+    required Color tabUnselectedColor,
+    required Color tabIndicatorColor,
+  }) {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: brandCream,
+      scaffoldBackgroundColor: scaffoldBg,
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0.5,
-        backgroundColor: Colors.white,
-        foregroundColor: colorScheme.onSurface,
+        backgroundColor: appBarBg,
+        foregroundColor: appBarFg,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           fontSize: 19,
           fontWeight: FontWeight.w800,
-          color: colorScheme.onSurface,
+          color: appBarFg,
           letterSpacing: -0.25,
         ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: colorScheme.primary,
-        unselectedLabelColor: colorScheme.onSurfaceVariant,
-        indicatorColor: colorScheme.primary,
+        labelColor: tabSelectedColor,
+        unselectedLabelColor: tabUnselectedColor,
+        indicatorColor: tabIndicatorColor,
         indicatorSize: TabBarIndicatorSize.label,
-        dividerColor: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        dividerColor: Colors.transparent,
       ),
       cardTheme: CardThemeData(
         color: Colors.white,
@@ -65,9 +127,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: const Color(0xFFE8E0D8).withValues(alpha: 0.9),
-          ),
+          side: BorderSide(color: cardBorderColor),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -76,9 +136,7 @@ abstract final class AppTheme {
         ),
         selectedColor: colorScheme.primaryContainer,
         checkmarkColor: colorScheme.primary,
-        side: BorderSide(
-          color: const Color(0xFFE0D6CC).withValues(alpha: 0.9),
-        ),
+        side: BorderSide(color: inputBorderColor.withValues(alpha: 0.9)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -89,11 +147,11 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCD2C8)),
+          borderSide: BorderSide(color: inputBorderColor),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFFDCD2C8)),
+          borderSide: BorderSide(color: inputBorderColor),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),

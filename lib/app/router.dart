@@ -6,8 +6,8 @@ import '../core/constants/app_strings.dart';
 import '../features/admin/presentation/admin_moderation_screen.dart';
 import '../features/business/presentation/business_application_screen.dart';
 import '../features/business/presentation/business_dashboard_screen.dart';
-import '../features/business/presentation/business_hub_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
+import '../features/business/presentation/business_store_screen.dart';
 import '../features/business/presentation/post_editor_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
 import '../features/cities/presentation/city_selection_screen.dart';
@@ -15,17 +15,22 @@ import '../features/feed/presentation/discover_screen.dart';
 import '../features/feed/presentation/post_detail_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/profile/presentation/saved_posts_screen.dart';
+import 'app_mode_provider.dart';
+import 'theme.dart';
 
-class _CityRefreshListenable extends ChangeNotifier {
-  _CityRefreshListenable(Ref ref) {
+class _RouterRefreshListenable extends ChangeNotifier {
+  _RouterRefreshListenable(Ref ref) {
     ref.listen<String?>(selectedCityIdProvider, (_, _) {
+      notifyListeners();
+    });
+    ref.listen<AppMode>(effectiveAppModeProvider, (_, _) {
       notifyListeners();
     });
   }
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final refreshListenable = _CityRefreshListenable(ref);
+  final refreshListenable = _RouterRefreshListenable(ref);
   ref.onDispose(refreshListenable.dispose);
 
   final router = GoRouter(
@@ -33,11 +38,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final selectedCityId = ref.read(selectedCityIdProvider);
-      final goingToCitySelect = state.matchedLocation == '/select-city';
+      final location = state.matchedLocation;
 
       if ((selectedCityId == null || selectedCityId.isEmpty) &&
-          !goingToCitySelect) {
+          location != '/select-city') {
         return '/select-city';
+      }
+
+      final mode = ref.read(effectiveAppModeProvider);
+      final isIndividualShell =
+          location == '/' || location == '/saved' || location == '/profile';
+      final isBusinessShell = location.startsWith('/biz/');
+
+      if (mode == AppMode.business && isIndividualShell) {
+        return '/biz/posts';
+      }
+      if (mode == AppMode.individual && isBusinessShell) {
+        return '/';
       }
       return null;
     },
@@ -49,9 +66,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return CitySelectionScreen(allowBack: allowBack);
         },
       ),
+      // 1. LOCALE BİREYSEL SHELL (3 sade sekme: Keşfet · Kaydedilenler · Profil)
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return _MainShellScaffold(navigationShell: navigationShell);
+          return _IndividualShellScaffold(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -73,14 +91,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/business-hub',
-                builder: (context, state) => const BusinessHubScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: '/profile',
                 builder: (context, state) => const ProfileScreen(),
               ),
@@ -88,6 +98,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      // 2. LOCALE KURUMSAL SHELL (Tamamen ayrı arayüz: İlanlarım · [ + ] · Mağazam)
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return _BusinessShellScaffold(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/biz/posts',
+                builder: (context, state) =>
+                    const BusinessDashboardScreen(embeddedInShell: true),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/biz/store',
+                builder: (context, state) => const BusinessStoreScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      // Ortak detay ve düzenleme ekranları
       GoRoute(
         path: '/post/:id',
         builder: (context, state) {
@@ -133,8 +169,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-class _MainShellScaffold extends StatelessWidget {
-  const _MainShellScaffold({required this.navigationShell});
+class _IndividualShellScaffold extends StatelessWidget {
+  const _IndividualShellScaffold({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
@@ -162,14 +198,139 @@ class _MainShellScaffold extends StatelessWidget {
             label: AppStrings.navSaved,
           ),
           NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront_rounded),
-            label: AppStrings.navBusiness,
-          ),
-          NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
             label: AppStrings.navProfile,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Locale Kurumsal alt menüsü: sol "İlanlarım", ortada yuvarlak bordo "+"
+/// (Yeni İlan), sağda "Mağazam".
+class _BusinessShellScaffold extends StatelessWidget {
+  const _BusinessShellScaffold({required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = navigationShell.currentIndex;
+
+    return Scaffold(
+      body: navigationShell,
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFD9DFE7))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 70,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _BusinessNavItem(
+                    icon: current == 0
+                        ? Icons.campaign_rounded
+                        : Icons.campaign_outlined,
+                    label: 'İlanlarım',
+                    selected: current == 0,
+                    onTap: () => navigationShell.goBranch(
+                      0,
+                      initialLocation: current == 0,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Semantics(
+                    button: true,
+                    label: 'Yeni İlan Yayınla',
+                    child: Material(
+                      color: AppTheme.brandCrimson,
+                      shape: const CircleBorder(),
+                      elevation: 3,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => context.push('/post-editor'),
+                        child: const SizedBox(
+                          width: 54,
+                          height: 54,
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 30,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _BusinessNavItem(
+                    icon: current == 1
+                        ? Icons.storefront_rounded
+                        : Icons.storefront_outlined,
+                    label: 'Mağazam',
+                    selected: current == 1,
+                    onTap: () => navigationShell.goBranch(
+                      1,
+                      initialLocation: current == 1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BusinessNavItem extends StatelessWidget {
+  const _BusinessNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected
+        ? AppTheme.businessSlateDark
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    return InkWell(
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFFE2E7F0) : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon, size: 22, color: color),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              color: color,
+            ),
           ),
         ],
       ),

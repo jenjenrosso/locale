@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../app/app_mode_provider.dart';
+import '../../../app/theme.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
@@ -85,7 +87,9 @@ class ProfileScreen extends ConsumerWidget {
                 _BusinessActionCard(
                   businessAsync: myBusinessAsync,
                   onTapApplyOrPending: () => context.push('/business-apply'),
-                  onTapDashboard: () => context.go('/business-hub'),
+                  onTapDashboard: () => ref
+                      .read(selectedAppModeProvider.notifier)
+                      .switchToBusiness(),
                 ),
                 if (profileAsync.asData?.value?.isAdmin ?? false) ...[
                   const SizedBox(height: 12),
@@ -505,7 +509,7 @@ class _BusinessActionCard extends StatelessWidget {
 
         if (business.isApproved) {
           return Card(
-            color: theme.colorScheme.primaryContainer.withValues(alpha: 0.55),
+            color: AppTheme.businessSlateDark,
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: BusinessAvatar(
@@ -514,11 +518,20 @@ class _BusinessActionCard extends StatelessWidget {
                 radius: 20,
               ),
               title: const Text(
-                AppStrings.myBusinessDashboardCta,
-                style: TextStyle(fontWeight: FontWeight.w700),
+                'Locale Kurumsal\'a Geç',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
-              subtitle: Text('${business.name} • Onaylı kurumsal hesap'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              subtitle: Text(
+                '${business.name} • İlan ve mağaza panelini aç',
+                style: const TextStyle(color: Colors.white70),
+              ),
+              trailing: const Icon(
+                Icons.swap_horiz_rounded,
+                color: Colors.white,
+              ),
               onTap: onTapDashboard,
             ),
           );
