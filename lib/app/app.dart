@@ -59,7 +59,11 @@ class _LocaleAppState extends ConsumerState<LocaleApp> {
     return MaterialApp.router(
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
-      theme: appMode.isBusiness ? AppTheme.business() : AppTheme.individual(),
+      theme: switch (appMode) {
+        AppMode.individual => AppTheme.individual(),
+        AppMode.business => AppTheme.business(),
+        AppMode.admin => AppTheme.admin(),
+      },
       routerConfig: router,
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],

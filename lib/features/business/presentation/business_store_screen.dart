@@ -5,16 +5,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/app_mode_provider.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/constants/business_categories.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../domain/business.dart';
 import '../domain/business_post.dart';
 import 'business_providers.dart';
+import 'post_editor_screen.dart';
 
-/// Locale Kurumsal modundaki "Mağazam" ekranı:
-/// İşletme kimliği, toplam performans özeti, profil düzenleme, admin kısayolu
-/// ve Locale Bireysel moduna tek dokunuşla geçiş.
+/// Locale Kurumsal modundaki zenginleştirilmiş "Mağazam" ekranı:
+/// - Kurumsal kimlik & önizleme / düzenleme
+/// - Profil doluluk ve kalite skoru (eksik alan rehberi)
+/// - Hızlı ilan şablonları (Kampanya / Etkinlik / İş İlanı)
+/// - Toplam performans, iletişim kanalı dağılımı ve en çok ilgi gören ilan
+/// - Arayüz geçişleri (Locale Bireysel / Locale Yönetici)
 class BusinessStoreScreen extends ConsumerWidget {
   const BusinessStoreScreen({super.key});
 
@@ -25,20 +31,7 @@ class BusinessStoreScreen extends ConsumerWidget {
     final profileAsync = ref.watch(userProfileProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mağazam'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _ModeSwitchHeaderButton(
-              label: 'Bireysel',
-              onTap: () => ref
-                  .read(selectedAppModeProvider.notifier)
-                  .switchToIndividual(),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Mağazam')),
       body: businessAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => ErrorStateView(
@@ -64,6 +57,17 @@ class BusinessStoreScreen extends ConsumerWidget {
               posts.fold<int>(0, (sum, p) => sum + p.directionsClickCount);
           final totalShares =
               posts.fold<int>(0, (sum, p) => sum + p.shareCount);
+          final totalActions =
+              totalWhatsapp + totalCalls + totalDirections + totalShares;
+
+          BusinessPost? topPost;
+          for (final p in posts) {
+            if (topPost == null ||
+                (p.totalActionClicks * 5 + p.viewCount) >
+                    (topPost.totalActionClicks * 5 + topPost.viewCount)) {
+              topPost = p;
+            }
+          }
 
           final theme = Theme.of(context);
           final isAdmin = profileAsync.asData?.value?.isAdmin ?? false;
@@ -117,13 +121,11 @@ class BusinessStoreScreen extends ConsumerWidget {
                                           foregroundColor:
                                               theme.colorScheme.primary,
                                         ),
-                                        StatusPill(
+                                        const StatusPill(
                                           label: 'Onaylı',
                                           icon: Icons.verified_rounded,
-                                          backgroundColor:
-                                              const Color(0xFFE7F6EC),
-                                          foregroundColor:
-                                              const Color(0xFF0F7A43),
+                                          backgroundColor: Color(0xFFE7F6EC),
+                                          foregroundColor: Color(0xFF0F7A43),
                                         ),
                                       ],
                                     ),
@@ -143,7 +145,7 @@ class BusinessStoreScreen extends ConsumerWidget {
                                     Icons.visibility_outlined,
                                     size: 18,
                                   ),
-                                  label: const Text('Önizle'),
+                                  label: const Text('Müşteri Gözü'),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -165,10 +167,45 @@ class BusinessStoreScreen extends ConsumerWidget {
                     ),
                   ),
 
-                  // 2. Toplam Performans Özeti
+                  // 2. Profil Kalite & Doluluk Skoru
+                  const SizedBox(height: 16),
+                  _ProfileCompletenessCard(
+                    business: business,
+                    onEdit: () => context.push('/business-apply?edit=1'),
+                  ),
+
+                  // 3. Hızlı İlan Şablonları
                   const SizedBox(height: 18),
                   Text(
-                    'Toplam Performans',
+                    'Hızlı İlan Yayınla',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (int i = 0; i < PostType.values.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: _QuickTemplateTile(
+                            type: PostType.values[i],
+                            onTap: () => context.push(
+                              '/post-editor',
+                              extra: PostEditorArgs(
+                                initialType: PostType.values[i],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+
+                  // 4. Performans & İletişim Kanalı Dağılımı
+                  const SizedBox(height: 20),
+                  Text(
+                    'Performans ve İletişim Kanalları',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -178,14 +215,15 @@ class BusinessStoreScreen extends ConsumerWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
                               Expanded(
                                 child: _StatTile(
                                   icon: Icons.campaign_outlined,
-                                  label: 'Aktif İlan',
-                                  value: '$activeCount / 5',
+                                  label: 'Aktif / Toplam',
+                                  value: '$activeCount / ${posts.length}',
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -203,48 +241,78 @@ class BusinessStoreScreen extends ConsumerWidget {
                             children: [
                               Expanded(
                                 child: _StatTile(
-                                  icon: Icons.chat_outlined,
-                                  label: 'WhatsApp',
-                                  value: '$totalWhatsapp',
+                                  icon: Icons.touch_app_outlined,
+                                  label: 'Toplam İletişim',
+                                  value: '$totalActions',
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: _StatTile(
-                                  icon: Icons.call_outlined,
-                                  label: 'Arama',
-                                  value: '$totalCalls',
+                                  icon: Icons.trending_up_rounded,
+                                  label: 'Dönüşüm Oranı',
+                                  value: totalViews > 0
+                                      ? '%${(totalActions / totalViews * 100).toStringAsFixed(1)}'
+                                      : '%0,0',
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _StatTile(
-                                  icon: Icons.directions_outlined,
-                                  label: 'Yol Tarifi',
-                                  value: '$totalDirections',
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _StatTile(
-                                  icon: Icons.share_outlined,
-                                  label: 'Paylaşım',
-                                  value: '$totalShares',
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 14),
+                          _ChannelBreakdownBar(
+                            whatsapp: totalWhatsapp,
+                            calls: totalCalls,
+                            directions: totalDirections,
+                            shares: totalShares,
                           ),
                         ],
                       ),
                     ),
                   ),
 
-                  // 3. Mod Geçişi & Yönetim
-                  const SizedBox(height: 18),
+                  // 5. En Çok İlgi Gören İlan
+                  if (topPost != null) ...[
+                    const SizedBox(height: 14),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: const Color(0xFFFCF1DA),
+                          child: const Icon(
+                            Icons.emoji_events_outlined,
+                            color: Color(0xFFB56E08),
+                          ),
+                        ),
+                        title: Text(
+                          'En Çok İlgi Gören İlanın',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${topPost.title}\n${topPost.viewCount} görünme • ${topPost.totalActionClicks} iletişim',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: topPost.isCurrentlyActive
+                            ? () => context.push('/post/${topPost!.id}')
+                            : null,
+                      ),
+                    ),
+                  ],
+
+                  // 6. Arayüz Geçişleri
+                  const SizedBox(height: 22),
+                  Text(
+                    'Arayüz Geçişi',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Card(
                     color: const Color(0xFFFAF7F2),
                     clipBehavior: Clip.antiAlias,
@@ -272,24 +340,36 @@ class BusinessStoreScreen extends ConsumerWidget {
                   ),
 
                   if (isAdmin) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Card(
-                      color: theme.colorScheme.secondaryContainer,
+                      color: AppTheme.adminNavyDark,
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
-                        leading: Icon(
-                          Icons.admin_panel_settings_outlined,
-                          color: theme.colorScheme.onSecondaryContainer,
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFF28357A),
+                          child: Icon(
+                            Icons.admin_panel_settings_outlined,
+                            color: Colors.white,
+                          ),
                         ),
                         title: const Text(
-                          AppStrings.adminModerationCta,
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                          'Locale Yönetici\'ye Geç',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
                         ),
                         subtitle: const Text(
-                          'Bekleyen başvuruları ve şikayetleri yönet',
+                          'Genel veriler, moderasyon ve şehir yönetimi',
+                          style: TextStyle(color: Colors.white70),
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => context.push('/admin'),
+                        trailing: const Icon(
+                          Icons.swap_horiz_rounded,
+                          color: Colors.white,
+                        ),
+                        onTap: () => ref
+                            .read(selectedAppModeProvider.notifier)
+                            .switchToAdmin(),
                       ),
                     ),
                   ],
@@ -315,6 +395,233 @@ class BusinessStoreScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _ProfileCompletenessCard extends StatelessWidget {
+  const _ProfileCompletenessCard({
+    required this.business,
+    required this.onEdit,
+  });
+
+  final Business business;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final checks = <({String label, bool done})>[
+      (label: 'Logo', done: (business.logoUrl ?? '').isNotEmpty),
+      (label: 'WhatsApp', done: (business.whatsappPhone ?? '').isNotEmpty),
+      (label: 'Harita Linki', done: (business.mapsUrl ?? '').isNotEmpty),
+      (label: 'Instagram', done: (business.instagramHandle ?? '').isNotEmpty),
+      (label: 'Açık Adres', done: (business.address ?? '').isNotEmpty),
+      (label: 'Kısa Tanıtım', done: business.description.trim().isNotEmpty),
+    ];
+
+    final completed = checks.where((c) => c.done).length;
+    final ratio = completed / checks.length;
+    final percent = (ratio * 100).round();
+    final missing = checks.where((c) => !c.done).toList();
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Profil Gücü',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                StatusPill(
+                  label: '%$percent',
+                  backgroundColor: percent == 100
+                      ? const Color(0xFFE7F6EC)
+                      : theme.colorScheme.primaryContainer,
+                  foregroundColor: percent == 100
+                      ? const Color(0xFF0F7A43)
+                      : theme.colorScheme.primary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 8,
+                backgroundColor: AppTheme.businessSurface,
+                color: percent == 100
+                    ? const Color(0xFF0F7A43)
+                    : theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (missing.isEmpty)
+              Text(
+                'Harika! Kurumsal profilin eksiksiz, kullanıcılar sana tüm kanallardan ulaşabiliyor.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: const Color(0xFF0F7A43),
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else ...[
+              Text(
+                'Eksik bilgileri tamamlarsan ilan tıklamaların artar:',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final m in missing)
+                    ActionChip(
+                      avatar: const Icon(Icons.add_rounded, size: 16),
+                      label: Text('${m.label} ekle'),
+                      onPressed: onEdit,
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickTemplateTile extends StatelessWidget {
+  const _QuickTemplateTile({
+    required this.type,
+    required this.onTap,
+  });
+
+  final PostType type;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppTheme.accentForPostType(type);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: accent.withValues(alpha: 0.12),
+                child: Icon(type.icon, color: accent, size: 20),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                type.singularLabel,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChannelBreakdownBar extends StatelessWidget {
+  const _ChannelBreakdownBar({
+    required this.whatsapp,
+    required this.calls,
+    required this.directions,
+    required this.shares,
+  });
+
+  final int whatsapp;
+  final int calls;
+  final int directions;
+  final int shares;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = whatsapp + calls + directions + shares;
+    final items = [
+      (label: 'WhatsApp', count: whatsapp, color: const Color(0xFF15803D)),
+      (label: 'Arama', count: calls, color: const Color(0xFF2563EB)),
+      (label: 'Yol Tarifi', count: directions, color: const Color(0xFFD97706)),
+      (label: 'Paylaşım', count: shares, color: const Color(0xFF7C3AED)),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (total > 0)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 10,
+              child: Row(
+                children: [
+                  for (final it in items)
+                    if (it.count > 0)
+                      Expanded(
+                        flex: it.count,
+                        child: Container(color: it.color),
+                      ),
+                ],
+              ),
+            ),
+          )
+        else
+          Container(
+            height: 10,
+            decoration: BoxDecoration(
+              color: AppTheme.businessSurface,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            for (final it in items)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: it.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${it.label}: ${it.count}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -365,47 +672,6 @@ class _StatTile extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ModeSwitchHeaderButton extends StatelessWidget {
-  const _ModeSwitchHeaderButton({
-    required this.label,
-    required this.onTap,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.swap_horiz_rounded, size: 16, color: Colors.white),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

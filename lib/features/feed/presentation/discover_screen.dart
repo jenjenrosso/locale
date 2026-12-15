@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/app_mode_provider.dart';
-import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -11,7 +9,6 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/loading_skeleton.dart';
 import '../../../core/widgets/responsive_center.dart';
-import '../../business/presentation/business_providers.dart';
 import '../../cities/presentation/cities_providers.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
@@ -46,8 +43,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
     final selectedCity = ref.watch(selectedCityProvider);
     final selectedCityId = ref.watch(selectedCityIdProvider);
     final selectedDistrict = ref.watch(selectedDistrictProvider);
-    final myBusiness = ref.watch(myBusinessProvider).asData?.value;
-    final hasApprovedBusiness = myBusiness != null && myBusiness.isApproved;
     final theme = Theme.of(context);
 
     final cityLabel = selectedCity?.name ??
@@ -83,52 +78,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
               ],
             ),
             const Spacer(),
-            // Yalnızca onaylı kurumsal hesabı olanlarda görünen mod geçiş hapı
-            if (hasApprovedBusiness) ...[
-              InkWell(
-                onTap: () => ref
-                    .read(selectedAppModeProvider.notifier)
-                    .switchToBusiness(),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.businessSlateDark,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 15,
-                        color: Colors.white,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Kurumsal',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
             // Şehir seçici hap buton
             InkWell(
               onTap: () => context.push('/select-city?allowBack=1'),
               borderRadius: BorderRadius.circular(24),
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
+                  horizontal: 12,
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
@@ -146,7 +102,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                       size: 16,
                       color: theme.colorScheme.primary,
                     ),
-                    const SizedBox(width: 3),
+                    const SizedBox(width: 4),
                     Text(
                       cityLabel,
                       style: theme.textTheme.labelLarge?.copyWith(
@@ -155,7 +111,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
                         fontSize: 13,
                       ),
                     ),
-                    const SizedBox(width: 1),
+                    const SizedBox(width: 2),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
                       size: 17,

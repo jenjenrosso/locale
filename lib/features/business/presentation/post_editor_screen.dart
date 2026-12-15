@@ -14,12 +14,17 @@ import '../domain/business.dart';
 import '../domain/business_post.dart';
 import 'business_providers.dart';
 
-/// Ekran 7 argümanları: yeni ilan, mevcut ilanı düzenleme veya kopyalayıp yeniden yayınlama.
+/// Ekran 7 argümanları: yeni ilan (isteğe bağlı ön seçili tür), düzenleme veya kopyalama.
 class PostEditorArgs {
-  const PostEditorArgs({this.editPost, this.duplicateFrom});
+  const PostEditorArgs({
+    this.editPost,
+    this.duplicateFrom,
+    this.initialType,
+  });
 
   final BusinessPost? editPost;
   final BusinessPost? duplicateFrom;
+  final PostType? initialType;
 
   bool get isEditing => editPost != null;
 }
@@ -60,7 +65,8 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _expiresAt = _defaultExpiryFor(PostType.campaign);
+    _postType = widget.args?.initialType ?? PostType.campaign;
+    _expiresAt = _defaultExpiryFor(_postType);
   }
 
   @override

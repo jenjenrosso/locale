@@ -8,9 +8,14 @@ abstract final class AppTheme {
   static const Color brandCrimson = Color(0xFF8E191F);
   static const Color brandCream = Color(0xFFFAF7F2);
 
-  /// Kurumsal çalışma alanı renkleri (bireysel krem temadan net görsel ayrım).
+  /// 2. Arayüz — Kurumsal çalışma alanı renkleri.
   static const Color businessSlateDark = Color(0xFF1B212C);
   static const Color businessSurface = Color(0xFFF2F4F7);
+
+  /// 3. Arayüz — Yönetici komuta merkezi renkleri.
+  static const Color adminNavyDark = Color(0xFF14182B);
+  static const Color adminGold = Color(0xFFC88A19);
+  static const Color adminSurface = Color(0xFFF1F3F8);
 
   // İlan türlerine özel yüksek kontrastlı vurgu renkleri
   static const Color campaignAccent = Color(0xFFC2511A);
@@ -25,9 +30,9 @@ abstract final class AppTheme {
     };
   }
 
-  /// Bireysel keşif arayüzü teması (sıcak krem + bordo).
   static ThemeData light() => individual();
 
+  /// 1. Arayüz: Locale Bireysel (sıcak krem + bordo).
   static ThemeData individual() {
     final baseScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
@@ -54,7 +59,7 @@ abstract final class AppTheme {
     );
   }
 
-  /// Kurumsal işletme arayüzü teması (koyu antrasit üst bar + temiz açık gri yüzey + bordo aksan).
+  /// 2. Arayüz: Locale Kurumsal (koyu antrasit üst bar + slate yüzey + bordo aksan).
   static ThemeData business() {
     final baseScheme = ColorScheme.fromSeed(
       seedColor: seedColor,
@@ -82,6 +87,37 @@ abstract final class AppTheme {
       tabSelectedColor: Colors.white,
       tabUnselectedColor: Colors.white70,
       tabIndicatorColor: const Color(0xFFF6C2C4),
+    );
+  }
+
+  /// 3. Arayüz: Locale Yönetici (derin lacivert üst bar + altın/bordo vurgu + temiz gri yüzey).
+  static ThemeData admin() {
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: adminNavyDark,
+      brightness: Brightness.light,
+    );
+    final colorScheme = baseScheme.copyWith(
+      primary: const Color(0xFF28357A),
+      onPrimary: Colors.white,
+      primaryContainer: const Color(0xFFE3E7FA),
+      onPrimaryContainer: adminNavyDark,
+      secondary: adminGold,
+      onSecondary: Colors.white,
+      secondaryContainer: const Color(0xFFFCF1DA),
+      onSecondaryContainer: const Color(0xFF6E4704),
+      surface: adminSurface,
+    );
+
+    return _buildTheme(
+      colorScheme: colorScheme,
+      scaffoldBg: adminSurface,
+      appBarBg: adminNavyDark,
+      appBarFg: Colors.white,
+      cardBorderColor: const Color(0xFFD7DCE8),
+      inputBorderColor: const Color(0xFFC5CDDF),
+      tabSelectedColor: Colors.white,
+      tabUnselectedColor: Colors.white70,
+      tabIndicatorColor: const Color(0xFFF5C96A),
     );
   }
 

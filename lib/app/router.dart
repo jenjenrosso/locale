@@ -3,7 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_strings.dart';
+import '../features/admin/presentation/admin_content_screen.dart';
 import '../features/admin/presentation/admin_moderation_screen.dart';
+import '../features/admin/presentation/admin_overview_screen.dart';
+import '../features/admin/presentation/admin_providers.dart';
+import '../features/admin/presentation/admin_settings_screen.dart';
 import '../features/business/presentation/business_application_screen.dart';
 import '../features/business/presentation/business_dashboard_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
@@ -49,11 +53,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isIndividualShell =
           location == '/' || location == '/saved' || location == '/profile';
       final isBusinessShell = location.startsWith('/biz/');
+      final isAdminShell = location == '/admin' || location.startsWith('/admin/');
 
-      if (mode == AppMode.business && isIndividualShell) {
+      if (mode == AppMode.admin && (isIndividualShell || isBusinessShell)) {
+        return '/admin/overview';
+      }
+      if (mode == AppMode.business && (isIndividualShell || isAdminShell)) {
         return '/biz/posts';
       }
-      if (mode == AppMode.individual && isBusinessShell) {
+      if (mode == AppMode.individual && (isBusinessShell || isAdminShell)) {
         return '/';
       }
       return null;
@@ -123,6 +131,52 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      // 3. LOCALE YÖNETİCİ SHELL (Tamamen ayrı 3. arayüz: Genel Bakış · Moderasyon · İçerikler · Yönetim)
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return _AdminShellScaffold(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/overview',
+                builder: (context, state) => const AdminOverviewScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/moderation',
+                builder: (context, state) =>
+                    const AdminModerationScreen(embeddedInShell: true),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/content',
+                builder: (context, state) => const AdminContentScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/settings',
+                builder: (context, state) => const AdminSettingsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      // Eski /admin kısayolunu 3. arayüzün ana sekmesine yönlendir
+      GoRoute(
+        path: '/admin',
+        redirect: (_, _) => '/admin/overview',
+      ),
       // Ortak detay ve düzenleme ekranları
       GoRoute(
         path: '/post/:id',
@@ -157,10 +211,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               : null;
           return PostEditorScreen(args: args);
         },
-      ),
-      GoRoute(
-        path: '/admin',
-        builder: (context, state) => const AdminModerationScreen(),
       ),
     ],
   );
@@ -331,6 +381,65 @@ class _BusinessNavItem extends StatelessWidget {
               fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
               color: color,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Locale Yönetici (3. Arayüz) alt menüsü: Genel Bakış · Moderasyon · İçerikler · Yönetim.
+class _AdminShellScaffold extends ConsumerWidget {
+  const _AdminShellScaffold({required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pendingCount =
+        ref.watch(pendingBusinessesProvider).asData?.value.length ?? 0;
+    final reportsCount =
+        ref.watch(openReportsProvider).asData?.value.length ?? 0;
+    final queueCount = pendingCount + reportsCount;
+
+    Widget moderationIcon(IconData icon) {
+      if (queueCount <= 0) return Icon(icon);
+      return Badge.count(
+        count: queueCount,
+        child: Icon(icon),
+      );
+    }
+
+    return Scaffold(
+      body: navigationShell,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: (index) {
+          navigationShell.goBranch(
+            index,
+            initialLocation: index == navigationShell.currentIndex,
+          );
+        },
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded),
+            label: 'Genel Bakış',
+          ),
+          NavigationDestination(
+            icon: moderationIcon(Icons.shield_outlined),
+            selectedIcon: moderationIcon(Icons.shield_rounded),
+            label: 'Moderasyon',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2_rounded),
+            label: 'İçerikler',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.tune_outlined),
+            selectedIcon: Icon(Icons.tune_rounded),
+            label: 'Yönetim',
           ),
         ],
       ),

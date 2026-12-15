@@ -1,16 +1,17 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../app/app_mode_provider.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/utils/date_formatters.dart';
+import '../../../core/utils/external_launcher.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
 import '../../feed/presentation/feed_providers.dart';
+import '../domain/business.dart';
 import '../domain/business_post.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
@@ -74,49 +75,7 @@ class BusinessDashboardScreen extends ConsumerWidget {
             ],
           ),
           actions: [
-            if (embeddedInShell)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: InkWell(
-                  onTap: () => ref
-                      .read(selectedAppModeProvider.notifier)
-                      .switchToIndividual(),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.28),
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.swap_horiz_rounded,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 5),
-                        Text(
-                          'Bireysel',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else
+            if (!embeddedInShell)
               IconButton(
                 tooltip: 'Kurumsal Profili Düzenle',
                 onPressed: () => context.push('/business-apply?edit=1'),
@@ -168,18 +127,42 @@ class BusinessDashboardScreen extends ConsumerWidget {
                 final inactivePosts =
                     allPosts.where((p) => !p.isCurrentlyActive).toList();
 
+                final totalViews =
+                    allPosts.fold<int>(0, (sum, p) => sum + p.viewCount);
+                final totalActions = allPosts.fold<int>(
+                  0,
+                  (sum, p) => sum + p.totalActionClicks,
+                );
+                final expiringSoon = activePosts
+                    .where(
+                      (p) =>
+                          p.expiresAt
+                              .toUtc()
+                              .difference(DateTime.now().toUtc())
+                              .inHours <=
+                          48,
+                    )
+                    .toList();
+
                 return ResponsiveCenter(
                   child: Column(
                     children: [
-                      _DashboardHeaderBar(
-                        businessName: business.name,
-                        logoUrl: business.logoUrl,
+                      _DashboardSummaryStrip(
+                        business: business,
                         activeCount: activePosts.length,
+                        totalViews: totalViews,
+                        totalActions: totalActions,
                       ),
+                      if (expiringSoon.isNotEmpty)
+                        _ExpiringSoonBanner(
+                          count: expiringSoon.length,
+                          firstPost: expiringSoon.first,
+                        ),
                       Expanded(
                         child: TabBarView(
                           children: [
                             _PostsListTab(
+                              business: business,
                               posts: activePosts,
                               isActiveTab: true,
                               onRefresh: () async {
@@ -188,6 +171,7 @@ class BusinessDashboardScreen extends ConsumerWidget {
                               },
                             ),
                             _PostsListTab(
+                              business: business,
                               posts: inactivePosts,
                               isActiveTab: false,
                               onRefresh: () async {
@@ -210,44 +194,100 @@ class BusinessDashboardScreen extends ConsumerWidget {
   }
 }
 
-class _DashboardHeaderBar extends StatelessWidget {
-  const _DashboardHeaderBar({
-    required this.businessName,
-    required this.logoUrl,
+class _DashboardSummaryStrip extends StatelessWidget {
+  const _DashboardSummaryStrip({
+    required this.business,
     required this.activeCount,
+    required this.totalViews,
+    required this.totalActions,
   });
 
-  final String businessName;
-  final String? logoUrl;
+  final Business business;
   final int activeCount;
+  final int totalViews;
+  final int totalActions;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final rate = totalViews > 0 ? (totalActions / totalViews * 100) : 0.0;
+
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
+      child: Column(
         children: [
-          BusinessAvatar(name: businessName, logoUrl: logoUrl, radius: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              businessName,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+          Row(
+            children: [
+              BusinessAvatar(
+                name: business.name,
+                logoUrl: business.logoUrl,
+                radius: 18,
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      business.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${business.district} • ${business.categoryEnum.label}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              StatusPill(
+                label: '$activeCount/5 aktif',
+                backgroundColor: activeCount >= 5
+                    ? const Color(0xFFFFF1E6)
+                    : theme.colorScheme.primaryContainer,
+                foregroundColor: activeCount >= 5
+                    ? const Color(0xFFB54708)
+                    : theme.colorScheme.primary,
+              ),
+            ],
           ),
-          StatusPill(
-            label: '$activeCount/5 aktif ilan',
-            backgroundColor: activeCount >= 5
-                ? const Color(0xFFFFF1E6)
-                : theme.colorScheme.primaryContainer,
-            foregroundColor: activeCount >= 5
-                ? const Color(0xFFB54708)
-                : theme.colorScheme.primary,
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppTheme.businessSurface,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _MiniKpi(
+                    label: 'Toplam Görünme',
+                    value: '$totalViews',
+                  ),
+                ),
+                Container(width: 1, height: 24, color: const Color(0xFFD9DFE7)),
+                Expanded(
+                  child: _MiniKpi(
+                    label: 'Toplam İletişim',
+                    value: '$totalActions',
+                  ),
+                ),
+                Container(width: 1, height: 24, color: const Color(0xFFD9DFE7)),
+                Expanded(
+                  child: _MiniKpi(
+                    label: 'Dönüşüm',
+                    value: '%${rate.toStringAsFixed(1)}',
+                    highlight: rate >= 8.0,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -255,13 +295,110 @@ class _DashboardHeaderBar extends StatelessWidget {
   }
 }
 
+class _MiniKpi extends StatelessWidget {
+  const _MiniKpi({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
+
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Text(
+          value,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: highlight
+                ? const Color(0xFF0F7A43)
+                : theme.colorScheme.onSurface,
+          ),
+        ),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 10.5,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExpiringSoonBanner extends StatelessWidget {
+  const _ExpiringSoonBanner({
+    required this.count,
+    required this.firstPost,
+  });
+
+  final int count;
+  final BusinessPost firstPost;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFFFF4E5),
+      child: InkWell(
+        onTap: () => context.push(
+          '/post-editor',
+          extra: PostEditorArgs(editPost: firstPost),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.timer_outlined,
+                size: 18,
+                color: Color(0xFFB54708),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  count == 1
+                      ? '"${firstPost.title}" ilanın 48 saat içinde bitiyor.'
+                      : '$count ilanın 48 saat içinde sona eriyor.',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF93370D),
+                  ),
+                ),
+              ),
+              const Text(
+                'Düzenle',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFB54708),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PostsListTab extends ConsumerWidget {
   const _PostsListTab({
+    required this.business,
     required this.posts,
     required this.isActiveTab,
     required this.onRefresh,
   });
 
+  final Business business;
   final List<BusinessPost> posts;
   final bool isActiveTab;
   final Future<void> Function() onRefresh;
@@ -325,7 +462,7 @@ class _PostsListTab extends ConsumerWidget {
                   ? 'Yayında ilanın yok'
                   : 'Biten veya kapatılan ilan yok',
               subtitle: isActiveTab
-                  ? 'Yeni bir kampanya, etkinlik veya iş ilanı yayınlayarak şehrindeki kullanıcılara ulaş.'
+                  ? 'Ortadaki + butonuna dokunarak yeni bir kampanya, etkinlik veya iş ilanı yayınla.'
                   : 'Süresi dolan veya kapattığın ilanlar burada listelenir.',
               actionLabel: isActiveTab ? 'İlk İlanını Yayınla' : null,
               onAction: isActiveTab ? () => context.push('/post-editor') : null,
@@ -338,13 +475,26 @@ class _PostsListTab extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 92),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
         itemCount: posts.length,
         separatorBuilder: (_, _) => const SizedBox(height: 14),
         itemBuilder: (context, index) {
           final post = posts[index];
           return _DashboardPostCard(
             post: post,
+            onPreview: post.isCurrentlyActive
+                ? () => context.push('/post/${post.id}')
+                : null,
+            onShare: post.isCurrentlyActive
+                ? () => ExternalLauncher.sharePost(
+                      title: post.title,
+                      businessName: business.name,
+                      cityName: post.cityId == 'canakkale'
+                          ? 'Çanakkale'
+                          : post.cityId,
+                      district: post.district,
+                    )
+                : null,
             onEdit: post.isCurrentlyActive
                 ? () => context.push(
                       '/post-editor',
@@ -370,12 +520,16 @@ class _PostsListTab extends ConsumerWidget {
 class _DashboardPostCard extends StatelessWidget {
   const _DashboardPostCard({
     required this.post,
+    this.onPreview,
+    this.onShare,
     this.onEdit,
     this.onClose,
     this.onDuplicate,
   });
 
   final BusinessPost post;
+  final VoidCallback? onPreview;
+  final VoidCallback? onShare;
   final VoidCallback? onEdit;
   final VoidCallback? onClose;
   final VoidCallback? onDuplicate;
@@ -384,6 +538,9 @@ class _DashboardPostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = AppTheme.accentForPostType(post.postType);
+    final ctr = post.viewCount > 0
+        ? (post.totalActionClicks / post.viewCount * 100)
+        : 0.0;
 
     final ({String label, Color bg, Color fg}) statusPill;
     if (post.isRemoved) {
@@ -418,28 +575,40 @@ class _DashboardPostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            Row(
               children: [
-                StatusPill(
-                  label: post.postType.singularLabel,
-                  icon: post.postType.icon,
-                  backgroundColor: accent.withValues(alpha: 0.12),
-                  foregroundColor: accent,
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      StatusPill(
+                        label: post.postType.singularLabel,
+                        icon: post.postType.icon,
+                        backgroundColor: accent.withValues(alpha: 0.12),
+                        foregroundColor: accent,
+                      ),
+                      StatusPill(
+                        label: statusPill.label,
+                        backgroundColor: statusPill.bg,
+                        foregroundColor: statusPill.fg,
+                      ),
+                    ],
+                  ),
                 ),
-                StatusPill(
-                  label: statusPill.label,
-                  backgroundColor: statusPill.bg,
-                  foregroundColor: statusPill.fg,
-                ),
+                if (post.viewCount > 0)
+                  StatusPill(
+                    label: '%${ctr.toStringAsFixed(0)} etkileşim',
+                    backgroundColor: const Color(0xFFEFF3F8),
+                    foregroundColor: AppTheme.businessSlateDark,
+                  ),
               ],
             ),
             const SizedBox(height: 10),
             Text(
               post.title,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 4),
@@ -455,7 +624,7 @@ class _DashboardPostCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
+                color: AppTheme.businessSurface,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -490,12 +659,28 @@ class _DashboardPostCard extends StatelessWidget {
               ),
             ),
 
-            if (onEdit != null || onClose != null || onDuplicate != null) ...[
+            if (onPreview != null ||
+                onShare != null ||
+                onEdit != null ||
+                onClose != null ||
+                onDuplicate != null) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (onPreview != null)
+                    OutlinedButton.icon(
+                      onPressed: onPreview,
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                      label: const Text('Önizle'),
+                    ),
+                  if (onShare != null)
+                    OutlinedButton.icon(
+                      onPressed: onShare,
+                      icon: const Icon(Icons.share_outlined, size: 16),
+                      label: const Text('Paylaş'),
+                    ),
                   if (onEdit != null)
                     OutlinedButton.icon(
                       onPressed: onEdit,
@@ -509,7 +694,7 @@ class _DashboardPostCard extends StatelessWidget {
                         foregroundColor: theme.colorScheme.error,
                       ),
                       icon: const Icon(Icons.unpublished_outlined, size: 16),
-                      label: const Text('Yayından Kaldır'),
+                      label: const Text('Kaldır'),
                     ),
                   if (onDuplicate != null && !post.isCurrentlyActive)
                     FilledButton.tonalIcon(

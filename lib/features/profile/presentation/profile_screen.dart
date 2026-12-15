@@ -94,23 +94,36 @@ class ProfileScreen extends ConsumerWidget {
                 if (profileAsync.asData?.value?.isAdmin ?? false) ...[
                   const SizedBox(height: 12),
                   Card(
-                    color: theme.colorScheme.secondaryContainer
-                        .withValues(alpha: 0.55),
+                    color: AppTheme.adminNavyDark,
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
-                      leading: Icon(
-                        Icons.admin_panel_settings_outlined,
-                        color: theme.colorScheme.onSecondaryContainer,
+                      leading: CircleAvatar(
+                        radius: 20,
+                        backgroundColor:
+                            AppTheme.adminGold.withValues(alpha: 0.22),
+                        child: const Icon(
+                          Icons.admin_panel_settings_rounded,
+                          color: AppTheme.adminGold,
+                        ),
                       ),
                       title: const Text(
-                        AppStrings.adminModerationCta,
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        'Locale Yönetici\'ye Geç',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
                       ),
                       subtitle: const Text(
-                        'Bekleyen başvuruları ve şikayetleri incele',
+                        'Canlı analizler, moderasyon, içerik ve şehir yönetimi',
+                        style: TextStyle(color: Colors.white70),
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.push('/admin'),
+                      trailing: const Icon(
+                        Icons.swap_horiz_rounded,
+                        color: Colors.white,
+                      ),
+                      onTap: () => ref
+                          .read(selectedAppModeProvider.notifier)
+                          .switchToAdmin(),
                     ),
                   ),
                 ],
@@ -241,7 +254,7 @@ class ProfileScreen extends ConsumerWidget {
                       trailing: Text(
                         packageInfo != null
                             ? 'v${packageInfo.version} (${packageInfo.buildNumber})'
-                            : 'v1.1.0',
+                            : 'v1.3.0',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
