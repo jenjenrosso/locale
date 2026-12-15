@@ -123,8 +123,8 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
 
     final out = <CityPoi>[];
     for (final cat in _enabledPoiLayers) {
-      // 351 otobüs durağı uzak zoom'da ekranı boğmasın; yakınlaşınca görünür.
-      if (cat == PoiCategory.busStop && _currentZoom < 13.8) continue;
+      // 351 durak ve 315 otopark uzak zoom'da ekranı boğmasın; yakınlaşınca görünür.
+      if (cat.isHighDensity && _currentZoom < 13.8) continue;
 
       final candidates = bundle.items.where((poi) {
         if (poi.category != cat) return false;
@@ -135,7 +135,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
         return true;
       }).toList();
 
-      if (cat == PoiCategory.busStop && candidates.length > 90) {
+      if (cat.isHighDensity && candidates.length > 90) {
         final centerGeo = GeoPoint(
           _currentCenter.latitude,
           _currentCenter.longitude,
@@ -167,8 +167,8 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
     ];
     final groups = _groupPosts(postsOnMap);
     final visiblePois = _visiblePoisFor(poisBundle);
-    final busStopsZoomHint =
-        _enabledPoiLayers.contains(PoiCategory.busStop) && _currentZoom < 13.8;
+    final denseZoomHint = _enabledPoiLayers.any((c) => c.isHighDensity) &&
+        _currentZoom < 13.8;
     final hasAnySelection = _selectedGroup != null || _selectedPoi != null;
 
     final markers = <Marker>[
@@ -302,7 +302,9 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
                           setState(() => _showCampaigns = !_showCampaigns),
                     ),
                     if (poisBundle != null) ...[
-                      for (final cat in PoiCategory.values) ...[
+                      for (final cat in PoiCategory.values.where(
+                        (c) => poisBundle.availableCategories.contains(c),
+                      )) ...[
                         const SizedBox(width: 8),
                         _MapLayerChip(
                           label: cat.shortLabel,
@@ -327,7 +329,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
                   ],
                 ),
               ),
-              if (busStopsZoomHint)
+              if (denseZoomHint)
                 Padding(
                   padding: const EdgeInsets.only(top: 8, left: 16, right: 16),
                   child: Material(
@@ -348,23 +350,17 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.directions_bus_outlined,
+                              Icons.zoom_in_rounded,
                               size: 16,
-                              color: PoiCategory.busStop.color,
+                              color: theme.colorScheme.primary,
                             ),
                             const SizedBox(width: 6),
                             const Text(
-                              'Otobüs durakları için yakınlaştır',
+                              'Durak / otoparkları görmek için yakınlaştır',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.zoom_in_rounded,
-                              size: 16,
-                              color: theme.colorScheme.primary,
                             ),
                           ],
                         ),

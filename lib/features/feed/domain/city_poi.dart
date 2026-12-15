@@ -2,11 +2,19 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/geo_utils.dart';
 
-/// Belediye Açık Veri şehir noktaları (POI) katmanları.
+/// Şehir haritasında açılıp kapanabilen pratik nokta (POI) katmanları.
 enum PoiCategory {
+  dutyPharmacy(
+    'duty_pharmacy',
+    'Nöbetçi Eczaneler',
+    'Nöbetçi Eczane',
+    Icons.local_pharmacy_outlined,
+    Color(0xFFC62828),
+  ),
   busStop(
     'bus_stop',
     'Otobüs Durakları',
@@ -20,6 +28,55 @@ enum PoiCategory {
     'Kent Kart',
     Icons.credit_card_outlined,
     Color(0xFF0E7C66),
+  ),
+  smartKiosk(
+    'smart_kiosk',
+    'Akıllı Vezne (Su Yükleme)',
+    'Su / Vezne',
+    Icons.water_drop_outlined,
+    Color(0xFF0284C7),
+  ),
+  atm(
+    'atm',
+    'ATM & Bankalar',
+    'ATM',
+    Icons.atm_rounded,
+    Color(0xFF15803D),
+  ),
+  parking(
+    'parking',
+    'Otoparklar',
+    'Otopark',
+    Icons.local_parking_rounded,
+    Color(0xFF475467),
+  ),
+  evCharging(
+    'ev_charging',
+    'EV Şarj İstasyonları',
+    'EV Şarj',
+    Icons.ev_station_outlined,
+    Color(0xFF0D9488),
+  ),
+  taxi(
+    'taxi',
+    'Taksi Durakları',
+    'Taksi',
+    Icons.local_taxi_outlined,
+    Color(0xFFCA8A04),
+  ),
+  ferry(
+    'ferry',
+    'Feribot & İskeleler',
+    'Feribot',
+    Icons.directions_boat_outlined,
+    Color(0xFF0369A1),
+  ),
+  health(
+    'health',
+    'Hastane & Sağlık',
+    'Sağlık',
+    Icons.local_hospital_outlined,
+    Color(0xFFDC2626),
   ),
   wifi(
     'wifi',
@@ -50,6 +107,9 @@ enum PoiCategory {
   final IconData icon;
   final Color color;
 
+  bool get isHighDensity =>
+      this == PoiCategory.busStop || this == PoiCategory.parking;
+
   static PoiCategory? fromValue(String? raw) {
     for (final c in PoiCategory.values) {
       if (c.value == raw) return c;
@@ -58,7 +118,7 @@ enum PoiCategory {
   }
 }
 
-/// Haritada gösterilen tek bir belediye açık veri noktası.
+/// Haritada gösterilen tek bir şehir noktası (Belediye, OSM veya Nöbetçi Eczane).
 class CityPoi {
   const CityPoi({
     required this.id,
@@ -86,7 +146,9 @@ class CityPoi {
       return null;
     }
     return CityPoi(
-      id: (json['id'] as String?) ?? name,
+      id: (json['external_id'] as String?) ??
+          (json['id'] as String?) ??
+          name,
       category: category,
       name: name,
       subtitle: (json['subtitle'] as String?)?.trim() ?? '',
@@ -95,7 +157,7 @@ class CityPoi {
   }
 }
 
-/// Bir şehre ait belediye açık veri paketi + lisans bilgisi.
+/// Bir şehre ait şehir noktaları paketi + kaynak/lisans bilgisi.
 class CityPoiBundle {
   const CityPoiBundle({
     required this.cityId,
@@ -112,7 +174,10 @@ class CityPoiBundle {
   List<CityPoi> byCategory(PoiCategory category) =>
       items.where((p) => p.category == category).toList();
 
-  /// Verilen koordinata en yakın POI'yi (varsa maxMeters sınırı içinde) bulur.
+  Set<PoiCategory> get availableCategories =>
+      items.map((e) => e.category).toSet();
+
+  /// Verilen koordinata en yakın POI'yi (varsa maxStraightMeters sınırı içinde) bulur.
   ({CityPoi poi, TravelEstimate estimate})? findNearest({
     required GeoPoint origin,
     required PoiCategory category,
@@ -133,6 +198,55 @@ class CityPoiBundle {
     return (poi: best, estimate: GeoUtils.estimateTravel(origin, best.point));
   }
 
+  /// Önce Supabase `city_pois` tablosundaki canlı veriyi (günlük nöbetçi eczane
+  /// dahil) okur; tablo boşsa veya çevrimdışıysa yerel asset paketiyle birleştirir.
+  static Future<CityPoiBundle?> loadLiveOrAsset({
+    required SupabaseClient client,
+    required String cityId,
+  }) async {
+    final assetBundle = await loadForCity(cityId);
+    final liveItems = <CityPoi>[];
+
+    try {
+      final rows = await client
+          .from('city_pois')
+          .select('external_id, category, name, subtitle, lat, lng')
+          .eq('city_id', cityId)
+          .limit(2000);
+      for (final row in rows as List<dynamic>) {
+        if (row is Map) {
+          final poi = CityPoi.fromJson(Map<String, dynamic>.from(row));
+          if (poi != null) liveItems.add(poi);
+        }
+      }
+    } catch (_) {
+      // Tablo henüz uygulanmadıysa veya ağ yoksa sessizce yerel pakete düşülür.
+    }
+
+    if (liveItems.isEmpty) return assetBundle;
+    if (assetBundle == null) {
+      return CityPoiBundle(
+        cityId: cityId,
+        sourceName: 'Çanakkale Belediyesi Açık Veri & OpenStreetMap',
+        sourceLicense: 'Çanakkale Açık Veri Lisansı & ODbL',
+        items: liveItems,
+      );
+    }
+
+    // Canlıda bulunan kategoriler yerel paketin üzerine yazar; diğerleri yerel paketten gelir.
+    final liveCats = liveItems.map((e) => e.category).toSet();
+    final merged = <CityPoi>[
+      ...liveItems,
+      ...assetBundle.items.where((e) => !liveCats.contains(e.category)),
+    ];
+    return CityPoiBundle(
+      cityId: cityId,
+      sourceName: assetBundle.sourceName,
+      sourceLicense: assetBundle.sourceLicense,
+      items: merged,
+    );
+  }
+
   static Future<CityPoiBundle?> loadForCity(String cityId) async {
     if (cityId != 'canakkale') return null;
     try {
@@ -149,9 +263,9 @@ class CityPoiBundle {
       return CityPoiBundle(
         cityId: (decoded['city_id'] as String?) ?? cityId,
         sourceName: (decoded['source_name'] as String?) ??
-            'Çanakkale Belediyesi Açık Veri Portalı',
+            'Çanakkale Belediyesi Açık Veri & OpenStreetMap',
         sourceLicense: (decoded['source_license'] as String?) ??
-            'Çanakkale Açık Veri Lisansı',
+            'Çanakkale Açık Veri Lisansı & ODbL',
         items: parsed,
       );
     } catch (_) {

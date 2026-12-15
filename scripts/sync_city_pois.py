@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """
-Locale — Çanakkale Belediyesi Açık Veri (CKAN) Şehir Noktaları (POI) Senkron Betiği.
-
-Çanakkale Belediyesi Açık Veri Portalı'ndan (acikveri.canakkale.bel.tr) aşağıdaki
-katmanları retry mekanizmasıyla çeker, temizler ve:
-  1. Mobil/Web için kompakt JSON asset üretir (`assets/data/canakkale_pois.json`)
-  2. İsteğe bağlı olarak Supabase `public.city_pois` tablosuna senkronize eder.
+Locale — Çanakkale Şehir Noktaları (Belediye Açık Veri + OSM Overpass + CollectAPI Nöbetçi Eczane)
+Senkronizasyon Betiği.
 
 Katmanlar:
-  - bus_stop  : Toplu Taşıma Durakları (stops.json)
-  - kent_kart : Kent Kart Bayii Noktaları (allkiosk.json)
-  - wifi      : Ücretsiz Belediye Wi-Fi Noktaları (KML)
-  - assembly  : Afet Toplanma Alanları (KML)
-
-Lisans: Çanakkale Açık Veri Lisansı (https://acikveri.canakkale.bel.tr/)
+  Belediye Açık Veri (acikveri.canakkale.bel.tr):
+    - bus_stop     : Toplu Taşıma Durakları (stops.json)
+    - kent_kart    : Kent Kart Bayii Noktaları (allkiosk.json)
+    - smart_kiosk  : Akıllı Vezne / Su Yükleme Sistemleri (KML)
+    - wifi         : Ücretsiz Belediye Wi-Fi Noktaları (KML)
+    - assembly     : Afet Toplanma Alanları (KML)
+  OpenStreetMap Overpass API:
+    - atm          : ATM & Banka Şubeleri
+    - parking      : Otoparklar
+    - ev_charging  : Elektrikli Araç Şarj İstasyonları
+    - taxi         : Taksi Durakları
+    - ferry        : Feribot / İskeleler
+    - health       : Hastane & Sağlık Kurumları
+  CollectAPI (COLLECTAPI_KEY ortam değişkeni varsa):
+    - duty_pharmacy: Günlük Nöbetçi Eczaneler (`--only-duty-pharmacy` ile günlük çalışır)
 """
 
 from __future__ import annotations
@@ -31,12 +36,15 @@ from typing import Any
 import requests
 
 USER_AGENT = (
-    "LocalePOISync/1.0 (+https://github.com/jenjenrosso/locale; "
+    "LocalePOISync/1.1 (+https://github.com/jenjenrosso/locale; "
     "contact: mskaraoglu@wensyslab.com)"
 )
 
-SOURCE_NAME = "Çanakkale Belediyesi Açık Veri Portalı"
-SOURCE_LICENSE = "Çanakkale Açık Veri Lisansı"
+SOURCE_NAME_BEL = "Çanakkale Belediyesi Açık Veri Portalı"
+SOURCE_LICENSE_BEL = "Çanakkale Açık Veri Lisansı"
+SOURCE_NAME_OSM = "OpenStreetMap Katkıcıları"
+SOURCE_LICENSE_OSM = "ODbL"
+SOURCE_NAME_COLLECT = "CollectAPI Nöbetçi Eczane"
 
 RESOURCES = {
     "bus_stop": {
@@ -46,6 +54,10 @@ RESOURCES = {
     "kent_kart": {
         "format": "kiosk_json",
         "url": "https://acikveri.canakkale.bel.tr/dataset/4b7499b0-3edf-48b1-a245-1df2adb8878d/resource/d77db9ff-1ffa-477a-bc45-c1a047e08ee7/download/allkiosk.json",
+    },
+    "smart_kiosk": {
+        "format": "kml",
+        "url": "https://acikveri.canakkale.bel.tr/dataset/1ba2f2d0-a30f-4724-abe3-bfb4543292fe/resource/f36acd5d-2931-46c9-9dd0-c46e8d5eeb29/download/akll-vezne-.kml",
     },
     "wifi": {
         "format": "kml",
@@ -57,6 +69,12 @@ RESOURCES = {
     },
 }
 
+OVERPASS_ENDPOINTS = (
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+
 
 def clean_text(raw: str | None) -> str:
     if not raw:
@@ -66,7 +84,6 @@ def clean_text(raw: str | None) -> str:
 
 
 def title_case_tr(text: str) -> str:
-    """Tamamı BÜYÜK HARF belediye adlarını okunaklı Türkçe başlık biçimine çevirir."""
     cleaned = clean_text(text)
     if not cleaned:
         return ""
@@ -89,7 +106,6 @@ def title_case_tr(text: str) -> str:
 def valid_canakkale_coord(lat: float | None, lng: float | None) -> bool:
     if lat is None or lng is None:
         return False
-    # Çanakkale ili kaba sınırları (Bozcaada/Gökçeada/Gelibolu/Biga dahil)
     return 39.4 <= lat <= 40.75 and 25.5 <= lng <= 27.6
 
 
@@ -136,6 +152,8 @@ def parse_stops_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "lat": round(lat, 6),
                 "lng": round(lng, 6),
                 "subtitle": f"Durak No: {stop_id}" if stop_id else "Belediye Otobüs Durağı",
+                "source_name": SOURCE_NAME_BEL,
+                "source_license": SOURCE_LICENSE_BEL,
             }
         )
     return pois
@@ -166,6 +184,8 @@ def parse_kiosk_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "lat": round(lat, 6),
                 "lng": round(lng, 6),
                 "subtitle": subtitle,
+                "source_name": SOURCE_NAME_BEL,
+                "source_license": SOURCE_LICENSE_BEL,
             }
         )
     return pois
@@ -195,7 +215,6 @@ def parse_kml_points(kml_text: str, category: str, default_subtitle: str) -> lis
         if not coords_text:
             continue
 
-        # Nokta veya çokgen koordinatları (çokgende merkez noktası alınır)
         pairs: list[tuple[float, float]] = []
         for token in re.split(r"\s+", coords_text):
             parts = token.split(",")
@@ -226,16 +245,163 @@ def parse_kml_points(kml_text: str, category: str, default_subtitle: str) -> lis
                 "lat": round(avg_lat, 6),
                 "lng": round(avg_lng, 6),
                 "subtitle": desc[:140] if desc else default_subtitle,
+                "source_name": SOURCE_NAME_BEL,
+                "source_license": SOURCE_LICENSE_BEL,
             }
         )
 
     return pois
 
 
-def fetch_all_canakkale_pois() -> list[dict[str, Any]]:
-    session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
+def fetch_osm_overpass_pois(session: requests.Session) -> list[dict[str, Any]]:
+    """OpenStreetMap Overpass API'den Çanakkale günlük acil & pratik noktalarını çeker."""
+    query = """
+[out:json][timeout:30];
+(
+  node["amenity"~"^(atm|bank|parking|charging_station|taxi|ferry_terminal|hospital|clinic)$"](39.55,25.65,40.55,27.45);
+  way["amenity"~"^(parking|hospital|clinic|ferry_terminal)$"](39.55,25.65,40.55,27.45);
+);
+out center tags;
+"""
+    elements: list[dict[str, Any]] = []
+    for endpoint in OVERPASS_ENDPOINTS:
+        for attempt in range(2):
+            try:
+                resp = session.post(
+                    endpoint,
+                    data={"data": query},
+                    headers={"Accept": "application/json"},
+                    timeout=35,
+                )
+                if resp.status_code == 200 and resp.text.strip().startswith("{"):
+                    elements = resp.json().get("elements") or []
+                    print(f"[OK] OSM Overpass ({endpoint}): {len(elements)} ham kayıt", file=sys.stderr)
+                    break
+            except Exception as exc:  # noqa: BLE001
+                print(f"[WARN] Overpass {endpoint}: {exc}", file=sys.stderr)
+            time.sleep(2.0 * (attempt + 1))
+        if elements:
+            break
 
+    cat_map = {
+        "atm": ("atm", "ATM"),
+        "bank": ("atm", "Banka Şubesi & ATM"),
+        "parking": ("parking", "Otopark"),
+        "charging_station": ("ev_charging", "Elektrikli Araç Şarj İstasyonu"),
+        "taxi": ("taxi", "Taksi Durağı"),
+        "ferry_terminal": ("ferry", "Feribot / İskele"),
+        "hospital": ("health", "Hastane"),
+        "clinic": ("health", "Sağlık Kurumu"),
+    }
+
+    pois: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for el in elements:
+        tags = el.get("tags") or {}
+        amenity = tags.get("amenity")
+        if amenity not in cat_map:
+            continue
+        category, default_label = cat_map[amenity]
+        lat = parse_float(el.get("lat") or (el.get("center") or {}).get("lat"))
+        lng = parse_float(el.get("lon") or (el.get("center") or {}).get("lon"))
+        if not valid_canakkale_coord(lat, lng):
+            continue
+
+        raw_name = (
+            tags.get("name")
+            or tags.get("brand")
+            or tags.get("operator")
+            or default_label
+        )
+        name = clean_text(raw_name)[:115] or default_label
+
+        sub_parts = []
+        if tags.get("operator") and tags.get("operator") != raw_name:
+            sub_parts.append(clean_text(tags["operator"]))
+        if tags.get("addr:street"):
+            sub_parts.append(clean_text(tags["addr:street"]))
+        if tags.get("fee") == "no":
+            sub_parts.append("Ücretsiz")
+        elif tags.get("fee") == "yes":
+            sub_parts.append("Ücretli")
+        subtitle = " • ".join(sub_parts) if sub_parts else default_label
+
+        key = f"{category}:{name.lower()}:{lat:.4f},{lng:.4f}"
+        if key in seen:
+            continue
+        seen.add(key)
+
+        osm_id = f"{el.get('type', 'n')}_{el.get('id', len(pois))}"
+        pois.append(
+            {
+                "id": f"osm_{category}_{osm_id}",
+                "category": category,
+                "name": name,
+                "lat": round(lat, 6),
+                "lng": round(lng, 6),
+                "subtitle": subtitle[:200],
+                "source_name": SOURCE_NAME_OSM,
+                "source_license": SOURCE_LICENSE_OSM,
+            }
+        )
+    return pois
+
+
+def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str = "Çanakkale") -> list[dict[str, Any]]:
+    """CollectAPI üzerinden o günün nöbetçi eczanelerini çeker (COLLECTAPI_KEY gerekli)."""
+    api_key = os.environ.get("COLLECTAPI_KEY", "").strip()
+    if not api_key:
+        print("[INFO] COLLECTAPI_KEY tanımlı değil; nöbetçi eczane atlandı.", file=sys.stderr)
+        return []
+
+    resp = session.get(
+        "https://api.collectapi.com/health/dutyPharmacy",
+        params={"il": city_name},
+        headers={
+            "authorization": f"apikey {api_key}",
+            "content-type": "application/json",
+        },
+        timeout=25,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    items = payload.get("result") or []
+    pois: list[dict[str, Any]] = []
+
+    for idx, item in enumerate(items):
+        name = title_case_tr(item.get("name"))
+        dist = title_case_tr(item.get("dist"))
+        address = clean_text(item.get("address"))
+        phone = clean_text(item.get("phone"))
+        loc = clean_text(item.get("loc"))
+        if not name or "," not in loc:
+            continue
+        lat_s, lng_s = loc.split(",", 1)
+        lat = parse_float(lat_s)
+        lng = parse_float(lng_s)
+        if not valid_canakkale_coord(lat, lng):
+            continue
+
+        display_name = name if "eczane" in name.lower() else f"{name} Eczanesi"
+        sub_parts = [p for p in (dist, phone, address) if p]
+        pois.append(
+            {
+                "id": f"duty_pharmacy_{idx + 1}_{re.sub(r'[^a-z0-9]', '', name.lower())[:20]}",
+                "category": "duty_pharmacy",
+                "name": display_name[:115],
+                "lat": round(lat, 6),
+                "lng": round(lng, 6),
+                "subtitle": " • ".join(sub_parts)[:220],
+                "source_name": SOURCE_NAME_COLLECT,
+                "source_license": "CollectAPI",
+            }
+        )
+
+    print(f"[OK] duty_pharmacy: {len(pois)} nöbetçi eczane", file=sys.stderr)
+    return pois
+
+
+def fetch_all_static_canakkale_pois(session: requests.Session) -> list[dict[str, Any]]:
     all_pois: list[dict[str, Any]] = []
     for category, cfg in RESOURCES.items():
         try:
@@ -246,11 +412,11 @@ def fetch_all_canakkale_pois() -> list[dict[str, Any]]:
             elif fmt == "kiosk_json":
                 items = parse_kiosk_json(resp.json())
             elif fmt == "kml":
-                default_sub = (
-                    "Ücretsiz Belediye Wi-Fi Noktası"
-                    if category == "wifi"
-                    else "Afet ve Acil Durum Toplanma Alanı"
-                )
+                default_sub = {
+                    "smart_kiosk": "7/24 Akıllı Vezne (Su Yükleme & Ödeme)",
+                    "wifi": "Ücretsiz Belediye Wi-Fi Noktası",
+                    "assembly": "Afet ve Acil Durum Toplanma Alanı",
+                }.get(category, "Belediye Noktası")
                 items = parse_kml_points(resp.text, category, default_sub)
             else:
                 items = []
@@ -258,10 +424,17 @@ def fetch_all_canakkale_pois() -> list[dict[str, Any]]:
             all_pois.extend(items)
         except Exception as exc:  # noqa: BLE001
             print(f"[WARN] {category} çekilemedi: {exc}", file=sys.stderr)
+
+    all_pois.extend(fetch_osm_overpass_pois(session))
     return all_pois
 
 
-def upsert_supabase_pois(city_id: str, pois: list[dict[str, Any]]) -> None:
+def upsert_supabase_pois(
+    city_id: str,
+    pois: list[dict[str, Any]],
+    *,
+    replace_categories: list[str] | None = None,
+) -> None:
     supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     if not supabase_url or not service_key:
@@ -271,9 +444,19 @@ def upsert_supabase_pois(city_id: str, pois: list[dict[str, Any]]) -> None:
         "apikey": service_key,
         "Authorization": f"Bearer {service_key}",
         "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=minimal",
     }
 
+    if replace_categories:
+        for cat in replace_categories:
+            del_url = f"{supabase_url}/rest/v1/city_pois?city_id=eq.{city_id}&category=eq.{cat}"
+            d_resp = requests.delete(del_url, headers=headers, timeout=20)
+            if d_resp.status_code not in (200, 204):
+                raise RuntimeError(f"Eski {cat} kayıtları silinemedi ({d_resp.status_code}): {d_resp.text[:200]}")
+
+    upsert_headers = {
+        **headers,
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
     rows = [
         {
             "external_id": f"{city_id}:{p['id']}",
@@ -283,23 +466,22 @@ def upsert_supabase_pois(city_id: str, pois: list[dict[str, Any]]) -> None:
             "subtitle": p.get("subtitle", ""),
             "lat": p["lat"],
             "lng": p["lng"],
-            "source_name": SOURCE_NAME,
-            "source_license": SOURCE_LICENSE,
+            "source_name": p.get("source_name", SOURCE_NAME_BEL),
+            "source_license": p.get("source_license", SOURCE_LICENSE_BEL),
         }
         for p in pois
     ]
 
     endpoint = f"{supabase_url}/rest/v1/city_pois?on_conflict=external_id"
-    batch_size = 100
-    for i in range(0, len(rows), batch_size):
-        batch = rows[i : i + batch_size]
-        resp = requests.post(endpoint, headers=headers, json=batch, timeout=30)
+    for i in range(0, len(rows), 100):
+        batch = rows[i : i + 100]
+        resp = requests.post(endpoint, headers=upsert_headers, json=batch, timeout=30)
         if resp.status_code not in (200, 201, 204):
             raise RuntimeError(f"Supabase POI yazım hatası ({resp.status_code}): {resp.text[:300]}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Çanakkale Belediyesi Açık Veri POI senkronizasyonu")
+    parser = argparse.ArgumentParser(description="Çanakkale şehir noktaları (POI) senkronizasyonu")
     parser.add_argument(
         "--output",
         default="assets/data/canakkale_pois.json",
@@ -308,19 +490,34 @@ def main() -> int:
     parser.add_argument(
         "--push-supabase",
         action="store_true",
-        help="Supabase public.city_pois tablosuna da upsert yap",
+        help="Supabase public.city_pois tablosuna da yaz",
+    )
+    parser.add_argument(
+        "--only-duty-pharmacy",
+        action="store_true",
+        help="Yalnızca CollectAPI günlük nöbetçi eczanelerini çek ve Supabase'de yenile",
     )
     args = parser.parse_args()
 
-    pois = fetch_all_canakkale_pois()
+    session = requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+
+    if args.only_duty_pharmacy:
+        pharmacies = fetch_collectapi_duty_pharmacies(session, "Çanakkale")
+        if args.push_supabase and pharmacies:
+            upsert_supabase_pois("canakkale", pharmacies, replace_categories=["duty_pharmacy"])
+            print(f"Supabase duty_pharmacy yenilendi ({len(pharmacies)} eczane).")
+        return 0
+
+    pois = fetch_all_static_canakkale_pois(session)
     if not pois:
         print("Hiç POI çekilemedi.", file=sys.stderr)
         return 1
 
     payload = {
         "city_id": "canakkale",
-        "source_name": SOURCE_NAME,
-        "source_license": SOURCE_LICENSE,
+        "source_name": f"{SOURCE_NAME_BEL} & {SOURCE_NAME_OSM}",
+        "source_license": f"{SOURCE_LICENSE_BEL} & {SOURCE_LICENSE_OSM}",
         "source_url": "https://acikveri.canakkale.bel.tr/",
         "count": len(pois),
         "items": pois,

@@ -1,0 +1,37 @@
+name: Günlük Nöbetçi Eczane Senkronizasyonu (CollectAPI)
+
+on:
+  schedule:
+    # Her gün Türkiye saatiyle 09:15 (UTC 06:15)
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-duty-pharmacies
+  cancel-in-progress: false
+
+jobs:
+  sync-duty-pharmacies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıkları kur
+        run: pip install --no-cache-dir requests
+
+      - name: Çanakkale günlük nöbetçi eczanelerini güncelle
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          COLLECTAPI_KEY: ${{ secrets.COLLECTAPI_KEY }}
+        run: python scripts/sync_city_pois.py --only-duty-pharmacy --push-supabase

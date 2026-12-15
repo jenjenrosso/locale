@@ -1,5 +1,5 @@
 -- ============================================================================
--- Locale — Şehir Noktaları (Belediye Açık Veri POI) Tablosu
+-- Locale — Şehir Noktaları (Belediye Açık Veri + OSM + Nöbetçi Eczane)
 -- Migration: 003_city_pois.sql
 -- ============================================================================
 
@@ -8,7 +8,20 @@ create table if not exists public.city_pois (
   external_id text unique not null,
   city_id text not null references public.cities(id) on delete cascade,
   category text not null check (
-    category in ('bus_stop', 'kent_kart', 'wifi', 'assembly', 'smart_kiosk', 'beach')
+    category in (
+      'duty_pharmacy',
+      'bus_stop',
+      'kent_kart',
+      'smart_kiosk',
+      'wifi',
+      'atm',
+      'parking',
+      'ev_charging',
+      'taxi',
+      'ferry',
+      'health',
+      'assembly'
+    )
   ),
   name text not null check (char_length(trim(name)) between 1 and 120),
   subtitle text not null default '' check (char_length(subtitle) <= 250),

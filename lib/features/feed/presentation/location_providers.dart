@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/supabase/supabase_provider.dart';
 import '../../../core/utils/geo_utils.dart';
 import '../../cities/presentation/cities_providers.dart';
 import '../domain/city_poi.dart';
@@ -105,9 +106,10 @@ final userLocationProvider =
   UserLocationNotifier.new,
 );
 
-/// Seçili şehre ait Belediye Açık Veri noktaları (duraklar, Kent Kart, Wi-Fi, toplanma).
+/// Seçili şehre ait şehir noktaları (canlı Supabase `city_pois` + yerel yedek).
 final cityPoisProvider = FutureProvider<CityPoiBundle?>((ref) async {
   final cityId = ref.watch(selectedCityIdProvider);
   if (cityId == null || cityId.isEmpty) return null;
-  return CityPoiBundle.loadForCity(cityId);
+  final client = ref.watch(supabaseClientProvider);
+  return CityPoiBundle.loadLiveOrAsset(client: client, cityId: cityId);
 });
