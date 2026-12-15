@@ -289,7 +289,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           if (post.postType == PostType.event &&
                               post.priceText != null)
                             StatusPill(
-                              label: post.isFreeEvent ? 'Ücretsiz' : 'Ücretli',
+                              label: post.isFreeEvent
+                                  ? 'Ücretsiz'
+                                  : (post.priceText ?? 'Ücretli'),
                               backgroundColor: post.isFreeEvent
                                   ? const Color(0xFFE7F6EC)
                                   : const Color(0xFFF3EEFD),

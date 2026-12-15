@@ -241,6 +241,19 @@ class PostCard extends StatelessWidget {
             foregroundColor: accent,
           ),
         );
+        if (post.priceText != null) {
+          badges.add(
+            StatusPill(
+              label: post.priceText!,
+              backgroundColor: post.isFreeEvent
+                  ? const Color(0xFFE7F6EC)
+                  : const Color(0xFFF2F4F7),
+              foregroundColor: post.isFreeEvent
+                  ? const Color(0xFF0F7A43)
+                  : const Color(0xFF344054),
+            ),
+          );
+        }
       case PostType.event:
         if (post.eventStartAt != null) {
           badges.add(
