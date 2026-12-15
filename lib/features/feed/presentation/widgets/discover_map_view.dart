@@ -38,11 +38,9 @@ class DiscoverMapView extends ConsumerStatefulWidget {
   const DiscoverMapView({
     super.key,
     required this.activeTabType,
-    required this.onSwitchToList,
   });
 
   final PostType activeTabType;
-  final VoidCallback onSwitchToList;
 
   @override
   ConsumerState<DiscoverMapView> createState() => _DiscoverMapViewState();
@@ -267,11 +265,8 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
           ),
           children: [
             TileLayer(
-              urlTemplate:
-                  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-              subdomains: const ['a', 'b', 'c', 'd'],
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.jenjenrosso.locale',
-              retinaMode: true,
             ),
             MarkerLayer(markers: markers),
           ],
@@ -431,17 +426,17 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
         // Harita kaynak & Açık Veri atıf etiketi
         Positioned(
           left: 10,
-          bottom: hasAnySelection ? 204 : 10,
+          bottom: hasAnySelection ? 204 : 14,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.86),
+              color: Colors.white.withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
               _enabledPoiLayers.isNotEmpty
                   ? '© OpenStreetMap • Çanakkale Açık Veri'
-                  : '© OpenStreetMap • CARTO',
+                  : '© OpenStreetMap',
               style: const TextStyle(fontSize: 10, color: Color(0xFF475467)),
             ),
           ),
@@ -477,29 +472,6 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
               userLocation: userLoc,
               onClose: _clearSelection,
               onRequestLocation: () => _locateMe(moveCamera: false),
-            ),
-          ),
-
-        // Liste Moduna Dönüş Yüzen Hap Butonu (seçili kart yokken görünür)
-        if (!hasAnySelection)
-          Positioned(
-            bottom: 16,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: FilledButton.icon(
-                onPressed: widget.onSwitchToList,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.businessSlateDark,
-                  foregroundColor: Colors.white,
-                  elevation: 4,
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  shape: const StadiumBorder(),
-                ),
-                icon: const Icon(Icons.view_agenda_outlined, size: 18),
-                label: const Text('Liste'),
-              ),
             ),
           ),
       ],

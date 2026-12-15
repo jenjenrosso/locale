@@ -16,6 +16,7 @@ import '../features/business/presentation/post_editor_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
 import '../features/cities/presentation/city_selection_screen.dart';
 import '../features/feed/presentation/discover_screen.dart';
+import '../features/feed/presentation/location_providers.dart';
 import '../features/feed/presentation/post_detail_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/profile/presentation/saved_posts_screen.dart';
@@ -220,15 +221,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 /// Locale Bireysel alt menüsü:
-/// Sol: Kaydedilenler | Orta: yükseltilmiş yuvarlak bordo `locale` logolu Keşfet | Sağ: Profil.
-class _IndividualShellScaffold extends StatelessWidget {
+/// Sol: Kaydedilenler | Orta: yükseltilmiş yuvarlak bordo `locale` (`maps`/`list`) | Sağ: Profil.
+class _IndividualShellScaffold extends ConsumerWidget {
   const _IndividualShellScaffold({required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final current = navigationShell.currentIndex;
+    final viewMode = ref.watch(discoverViewModeProvider);
+    final isMapMode = viewMode == DiscoverViewMode.map;
     final theme = Theme.of(context);
 
     void go(int index) {
@@ -237,6 +240,16 @@ class _IndividualShellScaffold extends StatelessWidget {
         initialLocation: index == current,
       );
     }
+
+    void onCenterTap() {
+      if (current == 1) {
+        ref.read(discoverViewModeProvider.notifier).toggle();
+      } else {
+        go(1);
+      }
+    }
+
+    final subLabel = isMapMode ? 'list' : 'maps';
 
     return Scaffold(
       body: navigationShell,
@@ -278,7 +291,7 @@ class _IndividualShellScaffold extends StatelessWidget {
                       ),
                     ),
                     // Orta boşluk (yükseltilmiş yuvarlak Keşfet butonu için)
-                    const SizedBox(width: 96),
+                    const SizedBox(width: 104),
                     // Sağ: Profil (branch 2)
                     Expanded(
                       child: _IndividualSideNavItem(
@@ -292,20 +305,20 @@ class _IndividualShellScaffold extends StatelessWidget {
                     ),
                   ],
                 ),
-                // Orta: Yükseltilmiş yuvarlak bordo `locale` logolu Keşfet butonu (branch 1)
+                // Orta: Yükseltilmiş yuvarlak bordo `locale` + `maps`/`list` butonu (branch 1)
                 Positioned(
-                  top: -18,
+                  top: -20,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => go(1),
+                    onTap: onCenterTap,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
-                          width: 60,
-                          height: 60,
-                          padding: const EdgeInsets.all(3.5),
+                          width: 64,
+                          height: 64,
+                          padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
@@ -321,21 +334,63 @@ class _IndividualShellScaffold extends StatelessWidget {
                                         ? AppTheme.brandCrimson
                                         : Colors.black)
                                     .withValues(
-                                      alpha: current == 1 ? 0.28 : 0.14,
+                                      alpha: current == 1 ? 0.30 : 0.14,
                                     ),
                                 blurRadius: current == 1 ? 14 : 8,
                                 offset: const Offset(0, 4),
                               ),
                             ],
                           ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/icon/locale_logo.png',
-                              fit: BoxFit.cover,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: AppTheme.brandCrimson,
+                              shape: BoxShape.circle,
+                            ),
+                            padding: const EdgeInsets.all(3),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  width: 0.9,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_rounded,
+                                    size: 11,
+                                    color: Colors.white,
+                                  ),
+                                  const Text(
+                                    'locale',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.0,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1.5),
+                                  Text(
+                                    subLabel,
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.92),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.0,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           AppStrings.navDiscover,
                           style: TextStyle(

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/business_categories.dart';
 import '../../../core/supabase/supabase_provider.dart';
@@ -153,44 +152,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
       body: isMapMode
           ? DiscoverMapView(
               activeTabType: _tabs[_tabController.index],
-              onSwitchToList: () => ref
-                  .read(discoverViewModeProvider.notifier)
-                  .setMode(DiscoverViewMode.list),
             )
-          : Stack(
-              children: [
-                ResponsiveCenter(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      for (final type in _tabs) _FeedTabBody(postType: type),
-                    ],
-                  ),
-                ),
-                // Yüzen Harita Modu geçiş butonu (alt orta-üst)
-                Positioned(
-                  bottom: 18,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: FilledButton.icon(
-                      onPressed: () => ref
-                          .read(discoverViewModeProvider.notifier)
-                          .setMode(DiscoverViewMode.map),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.businessSlateDark,
-                        foregroundColor: Colors.white,
-                        elevation: 4,
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.map_outlined, size: 18),
-                      label: const Text('Harita'),
-                    ),
-                  ),
-                ),
-              ],
+          : ResponsiveCenter(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  for (final type in _tabs) _FeedTabBody(postType: type),
+                ],
+              ),
             ),
     );
   }
@@ -380,8 +349,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
                 child: ListView.separated(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  // Alt yüzen "Harita" butonu son kartı kapatmasın diye ekstra alt boşluk
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 84),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                   itemCount:
                       orderedItems.length + (feedState.isLoadingMore ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 14),
