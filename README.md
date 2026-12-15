@@ -6,7 +6,8 @@ Türkiye'de şehir bazlı çalışan, ilk pilot şehri **Çanakkale** olan (çok
 - **Kurumsal hesaplar** (işletmeler, kurumlar, üniversite kulüpleri, STK'lar) başvuru yapıp onaylandıktan sonra ilan yayınlar, istatistiklerini görür ve ilanlarını yönetir.
 - **Sıfır bayat içerik:** Süresi geçmiş, kapatılmış veya moderasyonla kaldırılmış ilanlar veritabanı katmanında (RLS + `feed_posts` view) otomatik filtrelenir.
 
-Ürün ve teknik spesifikasyonun tamamı için: [`docs/MVP_SPEC.md`](docs/MVP_SPEC.md).
+- Ürün ve teknik spesifikasyon: [`docs/MVP_SPEC.md`](docs/MVP_SPEC.md)
+- **Yol haritası ve operasyonel rehber:** [`docs/ROADMAP_AND_PLAYBOOK.md`](docs/ROADMAP_AND_PLAYBOOK.md) — *(Kural: Her yeni faz, özellik, şehir ekleme, otomasyon veya sürüm değişikliğinde bu dosya mutlaka güncellenmelidir.)*
 
 ---
 

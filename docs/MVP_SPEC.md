@@ -2,6 +2,8 @@
 
 > Bu doküman hem ürün kararlarını hem de bir geliştiriciye / yapay zekâ kodlama ajanına verilecek teknik talimatları içerir.
 > Kodlama ajanına verirken **Bölüm 10'daki aşamalara göre** parça parça ilerletin; tek seferde "her şeyi yaz" demeyin.
+>
+> **Canlı Durum ve Operasyonel Rehber:** [`docs/ROADMAP_AND_PLAYBOOK.md`](ROADMAP_AND_PLAYBOOK.md) — *Her tamamlanan faz, yeni özellik, şehir ekleme, otomasyon veya sürüm değişikliğinde bu yol haritası dokümanı mutlaka güncellenmelidir.*
 
 ---
 
