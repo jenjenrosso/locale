@@ -46,8 +46,10 @@ USER_AGENT = (
 SOURCE_PRIORITY = {
     "belediye": 1,
     "comu": 2,
-    "enjoyvent": 3,
-    "etkinlikio": 4,
+    "biletimgo": 3,
+    "enjoyvent": 4,
+    "bilettakvimi": 5,
+    "etkinlikio": 6,
 }
 
 TR_MONTHS = {
@@ -1017,12 +1019,238 @@ def write_step_summary(
             fh.write(text)
 
 
+def _extract_jsonld_events(html_text: str) -> list[dict[str, Any]]:
+    """HTML içindeki <script type='application/ld+json'> Event nesnelerini çıkarır."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    events: list[dict[str, Any]] = []
+    for script in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.I)}):
+        raw = (script.string or script.get_text() or "").strip()
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        nodes = data if isinstance(data, list) else [data]
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            if "@graph" in node and isinstance(node["@graph"], list):
+                nodes.extend(n for n in node["@graph"] if isinstance(n, dict))
+                continue
+            t = node.get("@type")
+            types = t if isinstance(t, list) else [t]
+            if any(isinstance(x, str) and "event" in x.lower() for x in types):
+                events.append(node)
+    return events
+
+
+def _parse_iso_dt_tr(raw: str | None) -> dt.datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    val = raw.strip().replace("Z", "+00:00")
+    try:
+        parsed = dt.datetime.fromisoformat(val)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=TR_TZ)
+    return parsed.astimezone(UTC_TZ)
+
+
+def _extract_offer_price(offers: Any) -> tuple[str, str]:
+    items = offers if isinstance(offers, list) else ([offers] if isinstance(offers, dict) else [])
+    prices: list[float] = []
+    for o in items:
+        if not isinstance(o, dict):
+            continue
+        for k in ("lowPrice", "price", "highPrice"):
+            v = o.get(k)
+            if v is not None:
+                try:
+                    num = float(str(v).replace(",", "."))
+                    if num >= 0:
+                        prices.append(num)
+                except ValueError:
+                    pass
+    if prices:
+        min_p = min(prices)
+        if min_p == 0:
+            return "free", "Ücretsiz"
+        formatted = f"{int(min_p):,}".replace(",", ".")
+        return "paid", f"{formatted} TL'den başlayan"
+    return "paid", "Bilet bilgisi kaynak sitede"
+
+
+def fetch_biletimgo_venues(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+) -> list[SyncedEvent]:
+    venues = city_cfg.get("biletimgo_venues") or []
+    if not venues:
+        return []
+
+    results: list[SyncedEvent] = []
+    for venue in venues:
+        venue_url = venue["url"]
+        venue_name = venue["name"]
+        venue_district = venue.get("district") or city_cfg["default_district"]
+        lat = venue.get("lat")
+        lng = venue.get("lng")
+
+        resp = http_get_with_retry(session, venue_url)
+        soup = BeautifulSoup(resp.text, "html.parser")
+
+        detail_links: list[str] = []
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            if "/etkinlik/" not in href:
+                continue
+            full_url = urllib.parse.urljoin("https://www.biletimgo.com/", href)
+            if full_url not in detail_links:
+                detail_links.append(full_url)
+
+        for link in detail_links[:15]:
+            time.sleep(0.3)
+            try:
+                det_resp = http_get_with_retry(session, link, retries=2)
+            except Exception:
+                continue
+            ld_events = _extract_jsonld_events(det_resp.text)
+            if not ld_events:
+                continue
+            ev = ld_events[0]
+            title = clamp_title(ev.get("name") or "")
+            start_dt = _parse_iso_dt_tr(ev.get("startDate"))
+            if len(title) < 3 or not start_dt or not is_within_sync_window(start_dt):
+                continue
+
+            end_dt = _parse_iso_dt_tr(ev.get("endDate"))
+            expires_dt = end_dt if (end_dt and end_dt >= start_dt) else (start_dt + dt.timedelta(hours=6))
+            raw_img = ev.get("image")
+            if isinstance(raw_img, list) and raw_img:
+                raw_img = raw_img[0]
+            if isinstance(raw_img, dict):
+                raw_img = raw_img.get("url")
+            image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
+
+            price_type, price_text = _extract_offer_price(ev.get("offers"))
+            raw_desc = clean_whitespace(
+                BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
+            )
+            desc_body = raw_desc or f"{title} — {venue_name} etkinliği."
+
+            results.append(
+                SyncedEvent(
+                    source="biletimgo",
+                    business_key="tickets",
+                    city_id=city_id,
+                    district=venue_district,
+                    title=title,
+                    description=build_attributed_description(desc_body, "BiletimGO", link),
+                    event_start_at=start_dt,
+                    expires_at=expires_dt,
+                    source_url=link,
+                    source_label="BiletimGO",
+                    price_type=price_type,
+                    price_text=price_text,
+                    location_name=venue_name,
+                    location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
+                    image_url=image_url,
+                )
+            )
+    return results
+
+
+def fetch_bilettakvimi_venues(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+) -> list[SyncedEvent]:
+    venues = city_cfg.get("bilettakvimi_venues") or []
+    if not venues:
+        return []
+
+    results: list[SyncedEvent] = []
+    for venue in venues:
+        venue_url = venue["url"]
+        venue_name = venue["name"]
+        venue_district = venue.get("district") or city_cfg["default_district"]
+        lat = venue.get("lat")
+        lng = venue.get("lng")
+
+        resp = http_get_with_retry(session, venue_url)
+        soup = BeautifulSoup(resp.text, "html.parser")
+
+        detail_links: list[str] = []
+        city_prefix = f"/{city_id}/"
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            if city_prefix not in href or href.rstrip("/").endswith(f"/{city_id}"):
+                continue
+            full_url = urllib.parse.urljoin("https://bilettakvimi.com/", href)
+            if full_url not in detail_links:
+                detail_links.append(full_url)
+
+        for link in detail_links[:15]:
+            time.sleep(0.3)
+            try:
+                det_resp = http_get_with_retry(session, link, retries=2)
+            except Exception:
+                continue
+            ld_events = _extract_jsonld_events(det_resp.text)
+            if not ld_events:
+                continue
+            ev = ld_events[0]
+            title = clamp_title(ev.get("name") or "")
+            start_dt = _parse_iso_dt_tr(ev.get("startDate"))
+            if len(title) < 3 or not start_dt or not is_within_sync_window(start_dt):
+                continue
+
+            end_dt = _parse_iso_dt_tr(ev.get("endDate"))
+            expires_dt = end_dt if (end_dt and end_dt >= start_dt) else (start_dt + dt.timedelta(hours=6))
+            raw_img = ev.get("image")
+            if isinstance(raw_img, list) and raw_img:
+                raw_img = raw_img[0]
+            if isinstance(raw_img, dict):
+                raw_img = raw_img.get("url")
+            image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
+
+            price_type, price_text = _extract_offer_price(ev.get("offers"))
+            raw_desc = clean_whitespace(
+                BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
+            )
+            desc_body = raw_desc or f"{title} — {venue_name} etkinliği."
+
+            results.append(
+                SyncedEvent(
+                    source="bilettakvimi",
+                    business_key="tickets",
+                    city_id=city_id,
+                    district=venue_district,
+                    title=title,
+                    description=build_attributed_description(desc_body, "Bilet Takvimi", link),
+                    event_start_at=start_dt,
+                    expires_at=expires_dt,
+                    source_url=link,
+                    source_label="Bilet Takvimi",
+                    price_type=price_type,
+                    price_text=price_text,
+                    location_name=venue_name,
+                    location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
+                    image_url=image_url,
+                )
+            )
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Locale günlük etkinlik senkronizasyonu")
     parser.add_argument("--city", default="canakkale", help="Şehir slug (varsayılan: canakkale)")
     parser.add_argument(
         "--sources",
-        default="belediye,comu,enjoyvent,etkinlikio",
+        default="belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio",
         help="Virgülle ayrılmış kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
@@ -1043,7 +1271,9 @@ def main() -> int:
     fetchers = {
         "belediye": fetch_belediye,
         "comu": fetch_comu,
+        "biletimgo": fetch_biletimgo_venues,
         "enjoyvent": fetch_enjoyvent,
+        "bilettakvimi": fetch_bilettakvimi_venues,
         "etkinlikio": fetch_etkinlikio,
     }
 

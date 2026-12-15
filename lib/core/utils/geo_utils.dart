@@ -75,6 +75,7 @@ abstract final class GeoUtils {
     'halk bahcesi': GeoPoint(40.1522, 26.4071),
     'çağlar kaynak': GeoPoint(40.1456, 26.4033),
     'the keep': GeoPoint(40.1519, 26.4041),
+    'container hall': GeoPoint(40.1511, 26.4064),
     'hayal kahvesi': GeoPoint(40.1528, 26.4036),
     'troya müzesi': GeoPoint(39.9576, 26.2454),
     'troya muzesi': GeoPoint(39.9576, 26.2454),

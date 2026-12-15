@@ -22,6 +22,24 @@
       "etkinlikio_city_id": 22,
       "belediye_enabled": true,
       "comu_enabled": true,
+      "biletimgo_venues": [
+        {
+          "name": "Container Hall Çanakkale",
+          "url": "https://www.biletimgo.com/mekan/container-hall-canakkale-703",
+          "district": "Merkez",
+          "lat": 40.1510943,
+          "lng": 26.4063556
+        }
+      ],
+      "bilettakvimi_venues": [
+        {
+          "name": "Container Hall Çanakkale",
+          "url": "https://bilettakvimi.com/mekan/container-hall",
+          "district": "Merkez",
+          "lat": 40.1510943,
+          "lng": 26.4063556
+        }
+      ],
       "venue_district_keywords": {
         "kepez": "Kepez",
         "turhan mildon": "Kepez",

@@ -5,9 +5,10 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/constants/business_categories.dart';
 import '../../../cities/presentation/cities_providers.dart';
 import '../feed_providers.dart';
+import '../location_providers.dart';
 
-/// Keşfet ekranı için çoklu filtre alt penceresi (İlçe, Ücretli/Ücretsiz,
-/// Tarih / Çalışma Şekli, Etkinlik Kategorisi ve Kurum Kategorisi).
+/// Keşfet ekranı için çoklu filtre alt penceresi (Sıralama, İlçe,
+/// Ücretli/Ücretsiz, Tarih, Etkinlik Kategorisi ve Kurum Kategorisi).
 Future<void> showFeedFilterSheet({
   required BuildContext context,
   required PostType postType,
@@ -41,6 +42,7 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
   EventPriceFilter _eventPrice = EventPriceFilter.all;
   EventTopicFilter? _eventTopic;
   WorkType? _workType;
+  bool _sortNearest = false;
 
   @override
   void initState() {
@@ -51,10 +53,12 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
     _eventPrice = ref.read(selectedEventPriceFilterProvider);
     _eventTopic = ref.read(selectedEventTopicFilterProvider);
     _workType = ref.read(selectedWorkTypeFilterProvider);
+    _sortNearest = ref.read(sortByNearestProvider);
   }
 
   int get _activeCount {
     var count = 0;
+    if (_sortNearest) count++;
     if (_district != null) count++;
     if (_businessCategory != null) count++;
     if (widget.postType == PostType.event) {
@@ -69,6 +73,7 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
 
   void _clearDraft() {
     setState(() {
+      _sortNearest = false;
       _district = null;
       _businessCategory = null;
       if (widget.postType == PostType.event) {
@@ -81,7 +86,22 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
     });
   }
 
-  void _apply() {
+  Future<void> _apply() async {
+    if (_sortNearest && ref.read(userLocationProvider) == null) {
+      final res =
+          await ref.read(userLocationProvider.notifier).requestCurrentLocation();
+      if (res != LocationRequestResult.granted) {
+        _sortNearest = false;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Yakındakileri sıralamak için konum izni gerekli.'),
+            ),
+          );
+        }
+      }
+    }
+    ref.read(sortByNearestProvider.notifier).setEnabled(_sortNearest);
     ref.read(selectedDistrictProvider.notifier).select(_district);
     ref
         .read(selectedBusinessCategoryProvider.notifier)
@@ -93,7 +113,7 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
     } else if (widget.postType == PostType.job) {
       ref.read(selectedWorkTypeFilterProvider.notifier).select(_workType);
     }
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -145,6 +165,32 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 0. Sıralama (Yakınımdakiler)
+                  const _SectionTitle(
+                    icon: Icons.near_me_outlined,
+                    title: 'Sıralama',
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Varsayılan'),
+                        selected: !_sortNearest,
+                        onSelected: (_) => setState(() => _sortNearest = false),
+                      ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.near_me_outlined, size: 16),
+                        label: const Text('Yakınımdakiler'),
+                        selected: _sortNearest,
+                        onSelected: (_) =>
+                            setState(() => _sortNearest = !_sortNearest),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
                   // 1. Etkinlik: Ücret Durumu + Tarih
                   if (widget.postType == PostType.event) ...[
                     const _SectionTitle(

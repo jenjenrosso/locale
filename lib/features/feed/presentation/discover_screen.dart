@@ -383,51 +383,12 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
   }
 }
 
-/// Tüm sekmelerde sabit sol "Filtrele" butonu + yatay kaydırılabilir hızlı filtre çipleri,
-/// "Yakınımdakiler" konum sıralaması ve aktif filtre rozetleri.
+/// Tüm sekmelerde sabit sol "Filtrele" butonu + yanında yalnızca aktif
+/// (seçilmiş) filtrelerin tek tıkla silinebilir hapları.
 class _FeedFilterBar extends ConsumerWidget {
   const _FeedFilterBar({required this.postType});
 
   final PostType postType;
-
-  static const _quickCampaignCategories = <BusinessCategory>[
-    BusinessCategory.kafe,
-    BusinessCategory.restoran,
-    BusinessCategory.magaza,
-    BusinessCategory.sporSalonu,
-  ];
-
-  Future<void> _toggleNearest(BuildContext context, WidgetRef ref) async {
-    final currentlyOn = ref.read(sortByNearestProvider);
-    if (currentlyOn) {
-      ref.read(sortByNearestProvider.notifier).setEnabled(false);
-      return;
-    }
-
-    if (ref.read(userLocationProvider) != null) {
-      ref.read(sortByNearestProvider.notifier).setEnabled(true);
-      return;
-    }
-
-    final result =
-        await ref.read(userLocationProvider.notifier).requestCurrentLocation();
-    if (!context.mounted) return;
-    if (result == LocationRequestResult.granted) {
-      ref.read(sortByNearestProvider.notifier).setEnabled(true);
-      return;
-    }
-
-    final msg = switch (result) {
-      LocationRequestResult.serviceDisabled =>
-        'Konum servisi kapalı. Yakındakileri sıralamak için konumu açabilirsin.',
-      LocationRequestResult.permissionDenied =>
-        'Yakındakileri sıralamak için konum izni gerekli.',
-      LocationRequestResult.permissionDeniedForever =>
-        'Konum izni kalıcı olarak reddedilmiş. Cihaz ayarlarından açabilirsin.',
-      _ => 'Konum alınamadı, lütfen tekrar dene.',
-    };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -439,69 +400,33 @@ class _FeedFilterBar extends ConsumerWidget {
     final eventTopic = ref.watch(selectedEventTopicFilterProvider);
     final sortNearest = ref.watch(sortByNearestProvider);
 
-    var activeCount = 0;
-    if (selectedDistrict != null) activeCount++;
-    if (selectedCategory != null) activeCount++;
-    if (postType == PostType.event) {
-      if (eventDate != EventDateFilter.all) activeCount++;
-      if (eventPrice != EventPriceFilter.all) activeCount++;
-      if (eventTopic != null) activeCount++;
-    }
+    final activeChips = <Widget>[];
 
-    final chips = <Widget>[
-      // Konuma göre "Yakınımdakiler" sıralama çipi
-      FilterChip(
-        avatar: Icon(
-          Icons.near_me_outlined,
-          size: 16,
-          color: sortNearest
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        label: const Text('Yakınımdakiler'),
-        selected: sortNearest,
-        onSelected: (_) => _toggleNearest(context, ref),
-      ),
-    ];
-
-    // 1. Sekmeye özel hızlı filtre çipleri
-    if (postType == PostType.event) {
-      for (final filter in EventDateFilter.values) {
-        chips.add(
-          FilterChip(
-            label: Text(filter.label),
-            selected: eventDate == filter,
-            onSelected: (_) =>
-                ref.read(selectedEventDateFilterProvider.notifier).select(filter),
-          ),
-        );
-      }
-    } else {
-      // Kampanyalar sekmesinde hızlı kategori çipleri
-      chips.add(
-        FilterChip(
-          label: const Text(AppStrings.allDistricts),
-          selected: selectedCategory == null,
-          onSelected: (_) =>
-              ref.read(selectedBusinessCategoryProvider.notifier).select(null),
+    if (sortNearest) {
+      activeChips.add(
+        InputChip(
+          avatar: const Icon(Icons.near_me_outlined, size: 15),
+          label: const Text('Yakınımdakiler'),
+          selected: true,
+          onDeleted: () =>
+              ref.read(sortByNearestProvider.notifier).setEnabled(false),
         ),
       );
-      for (final cat in _quickCampaignCategories) {
-        chips.add(
-          FilterChip(
-            label: Text(cat.label),
-            selected: selectedCategory == cat,
-            onSelected: (_) => ref
-                .read(selectedBusinessCategoryProvider.notifier)
-                .select(selectedCategory == cat ? null : cat),
-          ),
-        );
-      }
     }
-
-    // 2. Modal'dan seçilmiş ek aktif filtreleri tek tıkla silinebilir hap olarak göster
+    if (postType == PostType.event && eventDate != EventDateFilter.all) {
+      activeChips.add(
+        InputChip(
+          avatar: const Icon(Icons.calendar_today_outlined, size: 14),
+          label: Text(eventDate.label),
+          selected: true,
+          onDeleted: () => ref
+              .read(selectedEventDateFilterProvider.notifier)
+              .select(EventDateFilter.all),
+        ),
+      );
+    }
     if (postType == PostType.event && eventPrice != EventPriceFilter.all) {
-      chips.add(
+      activeChips.add(
         InputChip(
           label: Text(eventPrice.label),
           selected: true,
@@ -512,7 +437,7 @@ class _FeedFilterBar extends ConsumerWidget {
       );
     }
     if (postType == PostType.event && eventTopic != null) {
-      chips.add(
+      activeChips.add(
         InputChip(
           label: Text(eventTopic.label),
           selected: true,
@@ -522,7 +447,7 @@ class _FeedFilterBar extends ConsumerWidget {
       );
     }
     if (selectedDistrict != null) {
-      chips.add(
+      activeChips.add(
         InputChip(
           avatar: const Icon(Icons.place_outlined, size: 15),
           label: Text(selectedDistrict),
@@ -532,10 +457,8 @@ class _FeedFilterBar extends ConsumerWidget {
         ),
       );
     }
-    if (selectedCategory != null &&
-        !(postType == PostType.campaign &&
-            _quickCampaignCategories.contains(selectedCategory))) {
-      chips.add(
+    if (selectedCategory != null) {
+      activeChips.add(
         InputChip(
           label: Text(selectedCategory.label),
           selected: true,
@@ -545,11 +468,12 @@ class _FeedFilterBar extends ConsumerWidget {
       );
     }
 
+    final activeCount = activeChips.length;
+
     return SizedBox(
       height: 52,
       child: Row(
         children: [
-          // Sol sabit Filtrele butonu (hiçbir sekmede kaybolmaz)
           Padding(
             padding: const EdgeInsets.only(left: 16, top: 8, bottom: 4),
             child: _FilterTriggerButton(
@@ -560,21 +484,23 @@ class _FeedFilterBar extends ConsumerWidget {
               ),
             ),
           ),
-          Container(
-            width: 1,
-            height: 22,
-            margin: const EdgeInsets.only(left: 10, top: 4),
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
-          ),
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(10, 8, 16, 4),
-              scrollDirection: Axis.horizontal,
-              itemCount: chips.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) => chips[index],
+          if (activeChips.isNotEmpty) ...[
+            Container(
+              width: 1,
+              height: 22,
+              margin: const EdgeInsets.only(left: 10, top: 4),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7),
             ),
-          ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(10, 8, 16, 4),
+                scrollDirection: Axis.horizontal,
+                itemCount: activeChips.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) => activeChips[index],
+              ),
+            ),
+          ],
         ],
       ),
     );
