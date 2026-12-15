@@ -370,6 +370,38 @@ def fetch_eczaneadresi_duty_pharmacies(
     return list(data.get("pharmacies") or [])
 
 
+def _geocode_pharmacy_nominatim(
+    session: requests.Session,
+    name: str,
+    address: str,
+    dist: str,
+) -> tuple[float, float] | None:
+    """Eksik koordinatlı nöbetçi eczaneyi OpenStreetMap Nominatim ile adresinden bulur."""
+    queries = []
+    if address:
+        queries.append(f"{address}, {dist}, Çanakkale, Türkiye")
+    queries.append(f"{name} Eczanesi, {dist}, Çanakkale, Türkiye")
+
+    for q in queries:
+        try:
+            r = session.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": q, "format": "json", "limit": 1},
+                headers={"User-Agent": "LocaleCanakkaleBot/1.0"},
+                timeout=8,
+            )
+            if r.status_code == 200:
+                arr = r.json()
+                if arr:
+                    lat = parse_float(arr[0].get("lat"))
+                    lng = parse_float(arr[0].get("lon"))
+                    if valid_canakkale_coord(lat, lng):
+                        return (lat, lng)  # type: ignore[return-value]
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
 def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str = "Çanakkale") -> list[dict[str, Any]]:
     """eczaneadresi.com (Merkez dahil) + CollectAPI (koordinat zenginleştirme) ile nöbetçi eczaneleri çeker."""
     fallback_centers: dict[str, tuple[float, float]] = {
@@ -467,6 +499,11 @@ def fetch_collectapi_duty_pharmacies(session: requests.Session, city_name: str =
                     lat, lng = c1, c2
                 elif valid_canakkale_coord(c2, c1):
                     lat, lng = c2, c1
+
+        if lat is None or lng is None:
+            geo = _geocode_pharmacy_nominatim(session, name, address, dist)
+            if geo is not None:
+                lat, lng = geo
 
         if lat is None or lng is None:
             dist_key = dist.lower().strip()
