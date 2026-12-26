@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/business_categories.dart';
 import '../domain/community_member.dart';
+import '../domain/event_rsvp.dart';
 
 /// Topluluk üyelikleri, katılım talepleri ve onay akışları için Supabase katmanı.
 class CommunityMembershipRepository {
@@ -162,5 +163,102 @@ class CommunityMembershipRepository {
     } catch (_) {
       return const [];
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Faz 1: Etkinlik "Katılıyorum" (RSVP)
+  // -------------------------------------------------------------------------
+
+  Future<EventRsvpSummary> fetchEventRsvpSummary(String postId) async {
+    try {
+      final res = await _client.rpc(
+        'get_event_rsvp_summary',
+        params: {'p_post_id': postId},
+      );
+      if (res is Map) {
+        return EventRsvpSummary.fromJson(Map<String, dynamic>.from(res));
+      }
+      return const EventRsvpSummary.empty();
+    } catch (_) {
+      // Migration 008 henüz uygulanmadıysa sessizce boş özet döndür.
+      return const EventRsvpSummary.empty();
+    }
+  }
+
+  Future<EventRsvpSummary> toggleEventRsvp(String postId) async {
+    final res = await _client.rpc(
+      'toggle_event_rsvp',
+      params: {'p_post_id': postId},
+    );
+    return EventRsvpSummary.fromJson(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<Map<String, int>> fetchBusinessEventRsvpCounts(
+    String businessId,
+  ) async {
+    try {
+      final rows = await _client.rpc(
+        'get_business_event_rsvp_counts',
+        params: {'p_business_id': businessId},
+      );
+      final out = <String, int>{};
+      for (final raw in (rows as List<dynamic>)) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final postId = row['post_id'] as String?;
+        if (postId != null) {
+          out[postId] = (row['rsvp_count'] as num?)?.toInt() ?? 0;
+        }
+      }
+      return out;
+    } catch (_) {
+      return <String, int>{};
+    }
+  }
+
+  Future<List<EventAttendee>> fetchEventAttendees(String postId) async {
+    final rows = await _client.rpc(
+      'get_event_attendees',
+      params: {'p_post_id': postId},
+    );
+    return (rows as List<dynamic>)
+        .map(
+          (r) => EventAttendee.fromJson(Map<String, dynamic>.from(r as Map)),
+        )
+        .toList();
+  }
+
+  // -------------------------------------------------------------------------
+  // Faz 1: Sadece Üyelere Görünür Sohbet Grubu Linki
+  // -------------------------------------------------------------------------
+
+  Future<CommunityChatLink> fetchCommunityChatLink(String businessId) async {
+    try {
+      final res = await _client.rpc(
+        'get_community_chat_link',
+        params: {'p_business_id': businessId},
+      );
+      if (res is Map) {
+        return CommunityChatLink.fromJson(Map<String, dynamic>.from(res));
+      }
+      return const CommunityChatLink.none();
+    } catch (_) {
+      return const CommunityChatLink.none();
+    }
+  }
+
+  Future<CommunityChatLink> upsertCommunityChatLink({
+    required String businessId,
+    required String? url,
+    String? label,
+  }) async {
+    final res = await _client.rpc(
+      'upsert_community_chat_link',
+      params: {
+        'p_business_id': businessId,
+        'p_url': url?.trim() ?? '',
+        'p_label': (label?.trim().isEmpty ?? true) ? null : label!.trim(),
+      },
+    );
+    return CommunityChatLink.fromJson(Map<String, dynamic>.from(res as Map));
   }
 }

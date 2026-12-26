@@ -16,6 +16,7 @@ import '../../feed/presentation/widgets/post_card.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/business.dart';
+import '../domain/event_rsvp.dart';
 import 'business_providers.dart';
 
 /// Topluluk / Etkinlik Grubu Profili:
@@ -141,6 +142,8 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
             const <String, CommunityMembershipStatus>{};
     final membershipStatus =
         memberships[widget.businessId] ?? CommunityMembershipStatus.none;
+    final chatLink =
+        ref.watch(communityChatLinkProvider(widget.businessId)).asData?.value;
     final savedIds = ref.watch(savedPostIdsProvider).asData?.value ?? <String>{};
     final currentUserId = ref.watch(currentAuthUserProvider)?.id;
 
@@ -153,6 +156,7 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
             ref.invalidate(businessByIdProvider(widget.businessId));
             ref.invalidate(businessActivePostsProvider(widget.businessId));
             ref.invalidate(businessMemberCountProvider(widget.businessId));
+            ref.invalidate(communityChatLinkProvider(widget.businessId));
           },
         ),
         data: (business) {
@@ -177,6 +181,7 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
               ref.invalidate(
                 businessMembersOnlyPostCountProvider(widget.businessId),
               );
+              ref.invalidate(communityChatLinkProvider(widget.businessId));
               ref.invalidate(myCommunityMembershipsProvider);
             },
             child: ResponsiveCenter(
@@ -193,6 +198,17 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
                     onLeaveOrCancel: () =>
                         _onLeaveOrCancel(business, membershipStatus),
                   ),
+                  if (chatLink != null && chatLink.hasLink) ...[
+                    const SizedBox(height: 14),
+                    _CommunityChatGroupCard(
+                      business: business,
+                      chatLink: chatLink,
+                      isActiveMember: isActiveMember,
+                      status: membershipStatus,
+                      busy: _membershipBusy,
+                      onJoin: () => _onJoinOrRequest(business),
+                    ),
+                  ],
                   if (!isActiveMember && membersOnlyPostCount > 0) ...[
                     const SizedBox(height: 14),
                     _MembersOnlyTeaserCard(
@@ -587,6 +603,126 @@ class _CommunityHeaderCard extends StatelessWidget {
                   ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sadece aktif topluluk üyelerine açık sohbet grubu (WhatsApp/Telegram/Discord) kartı.
+class _CommunityChatGroupCard extends StatelessWidget {
+  const _CommunityChatGroupCard({
+    required this.business,
+    required this.chatLink,
+    required this.isActiveMember,
+    required this.status,
+    required this.busy,
+    required this.onJoin,
+  });
+
+  final Business business;
+  final CommunityChatLink chatLink;
+  final bool isActiveMember;
+  final CommunityMembershipStatus status;
+  final bool busy;
+  final VoidCallback onJoin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final unlocked = isActiveMember && chatLink.isUnlocked;
+    final isPending = status == CommunityMembershipStatus.pending;
+
+    final bgColor =
+        unlocked ? const Color(0xFFE7F6EC) : const Color(0xFFF6F8FA);
+    final accentColor =
+        unlocked ? const Color(0xFF0F7A43) : const Color(0xFF475467);
+
+    final title = unlocked
+        ? (chatLink.label != null && chatLink.label!.isNotEmpty
+            ? chatLink.label!
+            : '${chatLink.platformName} Topluluk Grubu')
+        : 'Üyelere Özel Sohbet Grubu';
+
+    final subtitle = unlocked
+        ? 'Günlük sohbet ve anlık haberleşme için ${chatLink.platformName} grubuna katıl.'
+        : isPending
+            ? 'Katılım talebin onaylandığında grup davet linki burada açılacak.'
+            : business.requiresApprovalToJoin
+                ? 'Spam koruması için grup linki yalnızca onaylı üyelere görünür.'
+                : 'Gruba katılarak ${business.name} sohbet linkini anında aç.';
+
+    return Card(
+      color: bgColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: accentColor.withValues(alpha: 0.28)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                unlocked ? Icons.forum_rounded : Icons.lock_outline_rounded,
+                color: accentColor,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: unlocked ? const Color(0xFF0F5132) : null,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: unlocked
+                          ? const Color(0xFF0F7A43)
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (unlocked)
+              FilledButton.icon(
+                onPressed: () => ExternalLauncher.openWebUrl(chatLink.url!),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F7A43),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: const Text('Katıl'),
+              )
+            else if (!isPending && status != CommunityMembershipStatus.removed)
+              OutlinedButton(
+                onPressed: busy ? null : onJoin,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(
+                  business.requiresApprovalToJoin ? 'Talep Et' : 'Üye Ol',
+                ),
+              ),
           ],
         ),
       ),

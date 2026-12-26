@@ -14,6 +14,7 @@ import '../../profile/presentation/profile_providers.dart';
 import '../domain/business.dart';
 import '../domain/business_post.dart';
 import '../domain/community_member.dart';
+import '../domain/event_rsvp.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
 
@@ -748,11 +749,121 @@ class _CommunityMembershipManagementCardState
     );
   }
 
+  Future<void> _openChatLinkEditor(CommunityChatLink? current) async {
+    final urlCtrl = TextEditingController(text: current?.url ?? '');
+    final labelCtrl = TextEditingController(text: current?.label ?? '');
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sohbet Grubu Linki'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Bu davet linki yalnızca onaylı topluluk üyelerine gösterilir. Boş bırakıp kaydedersen kaldırılır.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: urlCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'WhatsApp / Telegram / Discord Linki',
+                    hintText: 'https://chat.whatsapp.com/...',
+                    prefixIcon: Icon(Icons.link_rounded),
+                  ),
+                  validator: CommunityChatLink.validateInviteUrl,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: labelCtrl,
+                  maxLength: 60,
+                  decoration: const InputDecoration(
+                    labelText: 'Grup Adı (İsteğe Bağlı)',
+                    hintText: 'Örn. Pilates Grubu WhatsApp',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (current?.hasLink == true)
+            TextButton(
+              onPressed: () {
+                urlCtrl.clear();
+                labelCtrl.clear();
+                Navigator.of(ctx).pop(true);
+              },
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(ctx).colorScheme.error,
+              ),
+              child: const Text('Kaldır'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+
+    final nextUrl = urlCtrl.text.trim();
+    final nextLabel = labelCtrl.text.trim();
+    urlCtrl.dispose();
+    labelCtrl.dispose();
+
+    if (saved != true || !mounted) return;
+    try {
+      await ref.read(communityMembershipRepositoryProvider).upsertCommunityChatLink(
+            businessId: widget.business.id,
+            url: nextUrl.isEmpty ? null : nextUrl,
+            label: nextLabel.isEmpty ? null : nextLabel,
+          );
+      ref.invalidate(communityChatLinkProvider(widget.business.id));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            nextUrl.isEmpty
+                ? 'Sohbet grubu linki kaldırıldı.'
+                : 'Sohbet grubu linki güncellendi. Yalnızca aktif üyeler görebilir.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Link kaydedilemedi: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final members =
         ref.watch(myBusinessMembersProvider).asData?.value ??
             const <CommunityMember>[];
+    final chatLink = ref
+        .watch(communityChatLinkProvider(widget.business.id))
+        .asData
+        ?.value;
     final activeCount = members.where((m) => m.isActive).length;
     final pendingCount = members.where((m) => m.isPending).length;
     final mode = widget.business.membershipModeEnum;
@@ -860,6 +971,38 @@ class _CommunityMembershipManagementCardState
                   pendingCount > 0
                       ? 'Bekleyen Talepleri & Üyeleri Yönet ($pendingCount)'
                       : 'Üye Listesini Yönet',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _openChatLinkEditor(chatLink),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: chatLink?.hasLink == true
+                      ? const Color(0xFF0F7A43)
+                      : AppTheme.announcementAccent,
+                  side: BorderSide(
+                    color: (chatLink?.hasLink == true
+                            ? const Color(0xFF0F7A43)
+                            : AppTheme.announcementAccent)
+                        .withValues(alpha: 0.4),
+                  ),
+                  minimumSize: const Size(0, 42),
+                ),
+                icon: Icon(
+                  chatLink?.hasLink == true
+                      ? Icons.forum_rounded
+                      : Icons.add_link_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  chatLink?.hasLink == true
+                      ? 'Sohbet Grubu Bağlı (${chatLink!.platformName}) • Düzenle'
+                      : 'Sohbet Grubu Linki Ekle (Sadece Üyelere)',
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),

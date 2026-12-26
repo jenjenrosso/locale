@@ -93,6 +93,9 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 - **Doğrudan "Bilet Al" & Chrome Custom Tabs (`external_launcher.dart`, `feed_post.dart`, `post_detail_screen.dart`, `sync_events.py`, `AndroidManifest.xml`):**
   - Enjoyvent, Etkinlik.io, BiletimGO ve Bilet Takvimi'nden `meta.ticket_url` doğrudan kaydedilir (yoksa `source_url` yedek).
   - Ücretli/biletli etkinliklerde alt bar ve detay kartındaki **`Bilet Al`** butonu **Chrome Custom Tabs (`LaunchMode.inAppBrowserView`)** ile uygulama içinde açılır; cihazdaki Chrome/Google oturumu ve otomatik doldurma paylaşılır (3. parti bilet sitelerinde güvenli auto-login yerine Play Store uyumlu standart akış).
+- **Faz 1 Topluluk Etkileşimi — Etkinlik RSVP & Üyelere Özel Sohbet Grubu Linki (`008_event_rsvp_and_community_chat_link.sql`, `event_rsvp.dart`, `post_detail_screen.dart`, `business_profile_screen.dart`, `business_store_screen.dart`, `business_dashboard_screen.dart`):**
+  - Tam chat açmadan (spam/Play Store UGC riski ve Realtime maliyetinden kaçınarak) etkinliklere **`Katıl / Katılıyorum` (RSVP)** sayacı ve topluluk yöneticisi için **`Katılımcılar`** listesi eklendi.
+  - Topluluk yöneticileri **`Topluluğum → Sohbet Grubu Linki`** ile yalnızca HTTPS `chat.whatsapp.com` / `t.me` / `discord.gg` davet linki ekler; **`public.community_private_links`** tablosu ve `get_community_chat_link` RPC'si sayesinde linki yalnızca onaylı aktif üyeler görür, üye olmayanlara kilitli önizleme gösterilir.
 
 ---
 

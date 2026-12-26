@@ -12,6 +12,7 @@ import '../domain/business.dart';
 import '../domain/business_post.dart';
 import '../domain/business_review.dart';
 import '../domain/community_member.dart';
+import '../domain/event_rsvp.dart';
 
 final businessRepositoryProvider = Provider<BusinessRepository>((ref) {
   return BusinessRepository(ref.watch(supabaseClientProvider));
@@ -159,6 +160,7 @@ class MyCommunityMembershipsNotifier
     ref.invalidate(businessMemberCountProvider(businessId));
     ref.invalidate(cityBusinessMemberCountsProvider);
     ref.invalidate(businessActivePostsProvider(businessId));
+    ref.invalidate(communityChatLinkProvider(businessId));
     ref.invalidate(feedListProvider(PostType.announcement));
     return resultStatus;
   }
@@ -182,6 +184,7 @@ class MyCommunityMembershipsNotifier
       ref.invalidate(businessMemberCountProvider(businessId));
       ref.invalidate(cityBusinessMemberCountsProvider);
       ref.invalidate(businessActivePostsProvider(businessId));
+      ref.invalidate(communityChatLinkProvider(businessId));
       ref.invalidate(feedListProvider(PostType.announcement));
     } catch (_) {
       if (previous != null) {
@@ -197,6 +200,43 @@ final myCommunityMembershipsProvider = AsyncNotifierProvider<
     MyCommunityMembershipsNotifier, Map<String, CommunityMembershipStatus>>(
   MyCommunityMembershipsNotifier.new,
 );
+
+/// Etkinlik "Katılıyorum" (RSVP) özeti (kişi sayısı + mevcut kullanıcı durumu).
+final eventRsvpSummaryProvider =
+    FutureProvider.family<EventRsvpSummary, String>((ref, postId) async {
+  // Kullanıcı giriş/çıkış yaptığında isGoing bilgisini otomatik yenile.
+  ref.watch(currentAuthUserProvider);
+  return ref
+      .watch(communityMembershipRepositoryProvider)
+      .fetchEventRsvpSummary(postId);
+});
+
+/// Topluluk yöneticisinin gördüğü etkinlik katılımcı listesi.
+final eventAttendeesProvider =
+    FutureProvider.family<List<EventAttendee>, String>((ref, postId) async {
+  return ref
+      .watch(communityMembershipRepositoryProvider)
+      .fetchEventAttendees(postId);
+});
+
+/// Topluluk panelindeki her etkinlik için toplam RSVP sayıları (`postId -> count`).
+final myBusinessEventRsvpCountsProvider =
+    FutureProvider<Map<String, int>>((ref) async {
+  final business = await ref.watch(myBusinessProvider.future);
+  if (business == null || !business.isApproved) return const {};
+  return ref
+      .watch(communityMembershipRepositoryProvider)
+      .fetchBusinessEventRsvpCounts(business.id);
+});
+
+/// Sadece onaylı üyelere açık sohbet grubu linki (üye olmayanda url=null, hasLink=true/false).
+final communityChatLinkProvider =
+    FutureProvider.family<CommunityChatLink, String>((ref, businessId) async {
+  ref.watch(currentAuthUserProvider);
+  return ref
+      .watch(communityMembershipRepositoryProvider)
+      .fetchCommunityChatLink(businessId);
+});
 
 /// Kullanıcının takip ettiği işletmelerin ID kümesi (geriye dönük uyumluluk).
 class FollowedBusinessIdsNotifier extends AsyncNotifier<Set<String>> {

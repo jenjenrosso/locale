@@ -4,6 +4,7 @@ import 'package:locale/core/utils/geo_utils.dart';
 import 'package:locale/features/business/domain/business.dart';
 import 'package:locale/features/business/domain/business_post.dart';
 import 'package:locale/features/business/domain/community_member.dart';
+import 'package:locale/features/business/domain/event_rsvp.dart';
 import 'package:locale/features/cities/domain/city.dart';
 import 'package:locale/features/feed/domain/feed_post.dart';
 
@@ -163,5 +164,61 @@ void main() {
     });
     expect(fallbackName.fullName, 'Locale Üyesi');
     expect(fallbackName.isActive, isTrue);
+  });
+
+  test('EventRsvpSummary ve EventAttendee JSON dönüşümü doğru çalışır', () {
+    final summary = EventRsvpSummary.fromJson({'going': true, 'count': 14});
+    expect(summary.isGoing, isTrue);
+    expect(summary.count, 14);
+
+    final attendee = EventAttendee.fromJson({
+      'user_id': 'u-99',
+      'full_name': '  ',
+      'email': 'test@example.com',
+      'rsvp_at': '2026-12-26T10:00:00Z',
+    });
+    expect(attendee.fullName, 'Locale Üyesi');
+    expect(attendee.email, 'test@example.com');
+  });
+
+  test('CommunityChatLink davet URL doğrulaması ve kilitli/açık durumu doğru çalışır', () {
+    expect(
+      CommunityChatLink.validateInviteUrl('https://chat.whatsapp.com/AbCdEf123'),
+      isNull,
+    );
+    expect(
+      CommunityChatLink.validateInviteUrl('https://t.me/+xyz123_abc'),
+      isNull,
+    );
+    expect(
+      CommunityChatLink.validateInviteUrl('https://discord.gg/localeTR'),
+      isNull,
+    );
+    expect(CommunityChatLink.validateInviteUrl(''), isNull);
+    expect(
+      CommunityChatLink.validateInviteUrl('http://chat.whatsapp.com/insecure'),
+      isNotNull,
+    );
+    expect(
+      CommunityChatLink.validateInviteUrl('https://evil.example.com/phish'),
+      isNotNull,
+    );
+
+    final locked = CommunityChatLink.fromJson({
+      'has_link': true,
+      'url': null,
+      'label': null,
+    });
+    expect(locked.hasLink, isTrue);
+    expect(locked.isUnlocked, isFalse);
+
+    final unlocked = CommunityChatLink.fromJson({
+      'has_link': true,
+      'url': 'https://chat.whatsapp.com/AbCdEf123',
+      'label': 'Pilates Grubu',
+    });
+    expect(unlocked.isUnlocked, isTrue);
+    expect(unlocked.platformName, 'WhatsApp');
+    expect(unlocked.label, 'Pilates Grubu');
   });
 }

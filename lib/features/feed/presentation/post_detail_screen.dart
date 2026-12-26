@@ -15,6 +15,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
+import '../../business/presentation/business_providers.dart';
 import '../../profile/presentation/auth_sheet.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../domain/city_poi.dart';
@@ -340,6 +341,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       ),
                       const SizedBox(height: 16),
                       _PostMetaInfoCard(post: post),
+                      if (post.postType == PostType.event) ...[
+                        const SizedBox(height: 14),
+                        _EventRsvpCard(postId: post.id),
+                      ],
                       const SizedBox(height: 18),
                       Text(
                         'Detaylar',
@@ -849,6 +854,150 @@ class _BottomActionBar extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Etkinlik "Katılıyorum" (RSVP) kartı: canlı katılımcı sayısı ve tek tıkla katılım/iptal.
+class _EventRsvpCard extends ConsumerStatefulWidget {
+  const _EventRsvpCard({required this.postId});
+
+  final String postId;
+
+  @override
+  ConsumerState<_EventRsvpCard> createState() => _EventRsvpCardState();
+}
+
+class _EventRsvpCardState extends ConsumerState<_EventRsvpCard> {
+  bool _busy = false;
+
+  Future<void> _toggle() async {
+    if (ref.read(currentAuthUserProvider) == null) {
+      await showAuthSheet(
+        context,
+        message: 'Etkinliğe katılım bildirmek için önce giriş yapmalısın.',
+      );
+      return;
+    }
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final result = await ref
+          .read(communityMembershipRepositoryProvider)
+          .toggleEventRsvp(widget.postId);
+      ref.invalidate(eventRsvpSummaryProvider(widget.postId));
+      ref.invalidate(eventAttendeesProvider(widget.postId));
+      ref.invalidate(myBusinessEventRsvpCountsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.isGoing
+                ? 'Harika! Katılımın kaydedildi (${result.count} kişi katılıyor).'
+                : 'Katılımın iptal edildi.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('İşlem başarısız: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summaryAsync = ref.watch(eventRsvpSummaryProvider(widget.postId));
+    final summary = summaryAsync.asData?.value;
+    final count = summary?.count ?? 0;
+    final isGoing = summary?.isGoing ?? false;
+    final theme = Theme.of(context);
+
+    return Card(
+      color: isGoing ? const Color(0xFFE7F6EC) : const Color(0xFFF7F4FB),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: (isGoing ? const Color(0xFF0F7A43) : AppTheme.eventAccent)
+              .withValues(alpha: 0.3),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: (isGoing ? const Color(0xFF0F7A43) : AppTheme.eventAccent)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                isGoing ? Icons.event_available_rounded : Icons.how_to_reg_outlined,
+                color: isGoing ? const Color(0xFF0F7A43) : AppTheme.eventAccent,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    count > 0 ? '$count kişi katılıyor' : 'İlk katılan sen ol',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: isGoing ? const Color(0xFF0F5132) : null,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isGoing
+                        ? 'Etkinlik katılımın kayıtlı. İptal etmek için tekrar dokun.'
+                        : 'Topluluğun kişi sayısını görebilmesi için katılımını bildir.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isGoing
+                          ? const Color(0xFF0F7A43)
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: _busy ? null : _toggle,
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    isGoing ? const Color(0xFF0F7A43) : AppTheme.eventAccent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              icon: _busy
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(
+                      isGoing
+                          ? Icons.check_circle_rounded
+                          : Icons.add_circle_outline_rounded,
+                      size: 17,
+                    ),
+              label: Text(isGoing ? 'Katılıyorum' : 'Katıl'),
+            ),
+          ],
         ),
       ),
     );

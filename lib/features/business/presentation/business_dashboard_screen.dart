@@ -14,6 +14,7 @@ import '../../cities/presentation/cities_providers.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../domain/business.dart';
 import '../domain/business_post.dart';
+import '../domain/event_rsvp.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
 
@@ -446,9 +447,26 @@ class _PostsListTab extends ConsumerWidget {
     }
   }
 
+  void _showAttendeesSheet(BuildContext context, BusinessPost post) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _EventAttendeesSheet(post: post),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedCity = ref.watch(selectedCityProvider);
+    final rsvpCounts =
+        ref.watch(myBusinessEventRsvpCountsProvider).asData?.value ??
+            const <String, int>{};
     if (posts.isEmpty) {
       return RefreshIndicator(
         onRefresh: onRefresh,
@@ -475,15 +493,23 @@ class _PostsListTab extends ConsumerWidget {
     }
 
     return RefreshIndicator(
-      onRefresh: onRefresh,
+      onRefresh: () async {
+        ref.invalidate(myBusinessEventRsvpCountsProvider);
+        await onRefresh();
+      },
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
         itemCount: posts.length,
         separatorBuilder: (_, _) => const SizedBox(height: 14),
         itemBuilder: (context, index) {
           final post = posts[index];
+          final rsvpCount = rsvpCounts[post.id] ?? 0;
           return _DashboardPostCard(
             post: post,
+            rsvpCount: rsvpCount,
+            onShowAttendees: post.type == 'event'
+                ? () => _showAttendeesSheet(context, post)
+                : null,
             onPreview: post.isCurrentlyActive
                 ? () => context.push('/post/${post.id}')
                 : null,
@@ -522,6 +548,8 @@ class _PostsListTab extends ConsumerWidget {
 class _DashboardPostCard extends StatelessWidget {
   const _DashboardPostCard({
     required this.post,
+    this.rsvpCount = 0,
+    this.onShowAttendees,
     this.onPreview,
     this.onShare,
     this.onEdit,
@@ -530,6 +558,8 @@ class _DashboardPostCard extends StatelessWidget {
   });
 
   final BusinessPost post;
+  final int rsvpCount;
+  final VoidCallback? onShowAttendees;
   final VoidCallback? onPreview;
   final VoidCallback? onShare;
   final VoidCallback? onEdit;
@@ -596,6 +626,13 @@ class _DashboardPostCard extends StatelessWidget {
                           icon: Icons.lock_person_outlined,
                           backgroundColor: Color(0xFFE0F2FE),
                           foregroundColor: Color(0xFF075985),
+                        ),
+                      if (post.type == 'event')
+                        StatusPill(
+                          label: '$rsvpCount katılımcı',
+                          icon: Icons.how_to_reg_outlined,
+                          backgroundColor: const Color(0xFFE7F6EC),
+                          foregroundColor: const Color(0xFF0F7A43),
                         ),
                       StatusPill(
                         label: statusPill.label,
@@ -668,7 +705,8 @@ class _DashboardPostCard extends StatelessWidget {
               ),
             ),
 
-            if (onPreview != null ||
+            if (onShowAttendees != null ||
+                onPreview != null ||
                 onShare != null ||
                 onEdit != null ||
                 onClose != null ||
@@ -678,6 +716,12 @@ class _DashboardPostCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  if (onShowAttendees != null)
+                    FilledButton.tonalIcon(
+                      onPressed: onShowAttendees,
+                      icon: const Icon(Icons.groups_2_outlined, size: 16),
+                      label: Text('Katılımcılar ($rsvpCount)'),
+                    ),
                   if (onPreview != null)
                     OutlinedButton.icon(
                       onPressed: onPreview,
@@ -716,6 +760,139 @@ class _DashboardPostCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _EventAttendeesSheet extends ConsumerWidget {
+  const _EventAttendeesSheet({required this.post});
+
+  final BusinessPost post;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final attendeesAsync = ref.watch(eventAttendeesProvider(post.id));
+    final theme = Theme.of(context);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.event_available_rounded,
+                  color: Color(0xFF0F7A43),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${post.title} — Katılımcılar',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Yenile',
+                  onPressed: () {
+                    ref.invalidate(eventAttendeesProvider(post.id));
+                    ref.invalidate(myBusinessEventRsvpCountsProvider);
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: attendeesAsync.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('Katılımcı listesi yüklenemedi: $e'),
+              ),
+              data: (attendees) {
+                if (attendees.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.groups_2_outlined,
+                          size: 42,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Henüz katılımcı yok',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Kullanıcılar etkinlik detayından "Katıl" butonuna bastığında burada listelenir.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: attendees.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final EventAttendee att = attendees[index];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: const Color(0xFFE7F6EC),
+                        child: Text(
+                          att.fullName.characters.first.toUpperCase(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F7A43),
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        att.fullName,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (att.email != null && att.email!.isNotEmpty)
+                            att.email!,
+                          DateFormatters.formatFullDateTime(att.rsvpAt),
+                        ].join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
