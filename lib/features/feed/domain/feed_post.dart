@@ -90,17 +90,42 @@ abstract class FeedPost with _$FeedPost {
   String? get sourceUrl {
     final fromMeta = _nonEmpty(meta['source_url'] as String?);
     if (fromMeta != null) {
-      final cleaned = _normalizeHttpUrl(fromMeta);
+      final cleaned = _normalizeHttpUrl(fromMeta, stripFragment: true);
       if (cleaned != null) return cleaned;
     }
 
     final match = _urlInTextRe.firstMatch(description);
     if (match != null) {
       final raw = match.group(0)!.replaceAll(RegExp(r'[.,;!?]+$'), '');
-      return _normalizeHttpUrl(raw);
+      return _normalizeHttpUrl(raw, stripFragment: true);
     }
     return null;
   }
+
+  /// Doğrudan bilet satış linki (`meta.ticket_url`).
+  String? get ticketUrl {
+    final raw = _nonEmpty(meta['ticket_url'] as String?);
+    if (raw == null) return null;
+    return _normalizeHttpUrl(raw, stripFragment: false);
+  }
+
+  /// Bilet satın alma için kullanılacak etkin URL (`ticket_url` -> `source_url`).
+  String? get effectiveTicketUrl => ticketUrl ?? sourceUrl;
+
+  /// Bilet sitesinin sade alan adı (örn. `enjoyvent.com`, `biletinial.com`).
+  String? get ticketHost {
+    final url = effectiveTicketUrl;
+    if (url == null) return null;
+    final host = Uri.tryParse(url)?.host.trim();
+    if (host == null || host.isEmpty) return null;
+    return host.startsWith('www.') ? host.substring(4) : host;
+  }
+
+  /// Ücretli veya doğrudan bilet bağlantılı etkinlik olup olmadığını döndürür.
+  bool get isTicketedEvent =>
+      postType == PostType.event &&
+      (!isFreeEvent || ticketUrl != null) &&
+      effectiveTicketUrl != null;
 
   /// Kaynak sitenin kullanıcıya gösterilecek kısa adı (örn. "Enjoyvent", "Çanakkale Belediyesi").
   String? get sourceName {
@@ -133,14 +158,14 @@ abstract class FeedPost with _$FeedPost {
     return stripped.isEmpty ? trimmed : stripped;
   }
 
-  String? _normalizeHttpUrl(String raw) {
+  String? _normalizeHttpUrl(String raw, {required bool stripFragment}) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
         uri.host.isEmpty) {
       return null;
     }
-    return uri.removeFragment().toString();
+    return stripFragment ? uri.removeFragment().toString() : uri.toString();
   }
 
   /// İlanın haritada gösterilecek koordinatı (`meta.lat/lng` -> harita URL'si -> bilinen mekan/ilçe).

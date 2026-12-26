@@ -113,8 +113,19 @@ class SyncedEvent:
     location_name: str
     location_maps_url: str
     image_url: str | None = None
+    ticket_url: str | None = None
 
     def to_post_payload(self, business_id: str) -> dict[str, Any]:
+        meta: dict[str, Any] = {
+            "price_type": self.price_type,
+            "price_text": self.price_text,
+            "location_name": self.location_name,
+            "location_maps_url": self.location_maps_url,
+            "source_url": self.source_url,
+            "source_name": self.source_label,
+        }
+        if self.ticket_url:
+            meta["ticket_url"] = self.ticket_url
         return {
             "business_id": business_id,
             "city_id": self.city_id,
@@ -127,14 +138,7 @@ class SyncedEvent:
             "starts_at": dt.datetime.now(UTC_TZ).isoformat(),
             "expires_at": self.expires_at.astimezone(UTC_TZ).isoformat(),
             "event_start_at": self.event_start_at.astimezone(UTC_TZ).isoformat(),
-            "meta": {
-                "price_type": self.price_type,
-                "price_text": self.price_text,
-                "location_name": self.location_name,
-                "location_maps_url": self.location_maps_url,
-                "source_url": self.source_url,
-                "source_name": self.source_label,
-            },
+            "meta": meta,
         }
 
 
@@ -418,6 +422,17 @@ def parse_enjoyvent_event(
             or start_dt.astimezone(TR_TZ).strftime("%Y-%m-%d-%H%M")
         )
         source_url = f"{event_url}#{session_tag}"
+        raw_ticket_url = (
+            sess.get("ticket_url")
+            or item.get("ticket_url")
+            or (detail.get("ticket_url") if isinstance(detail, dict) else None)
+            or event_url
+        )
+        ticket_url = (
+            str(raw_ticket_url).strip()
+            if isinstance(raw_ticket_url, str) and raw_ticket_url.strip().startswith(("http://", "https://"))
+            else None
+        )
         desc_body = clean_whitespace(raw_desc) or f"{title} — {venue_name} etkinliği."
         description = build_attributed_description(
             f"{cat_prefix}{desc_body}",
@@ -442,6 +457,7 @@ def parse_enjoyvent_event(
                 location_name=venue_name,
                 location_maps_url=maps_url,
                 image_url=image_url,
+                ticket_url=ticket_url,
             )
         )
 
@@ -586,6 +602,7 @@ def parse_etkinlikio_rss(
                 location_name=f"{district}, {city_cfg['name']}",
                 location_maps_url=build_maps_url(district, city_cfg["name"]),
                 image_url=image_url,
+                ticket_url=link,
             )
         )
 
@@ -1233,6 +1250,17 @@ def _extract_offer_price(offers: Any) -> tuple[str, str]:
     return "paid", "Bilet bilgisi kaynak sitede"
 
 
+def _extract_offer_url(offers: Any) -> str | None:
+    items = offers if isinstance(offers, list) else ([offers] if isinstance(offers, dict) else [])
+    for o in items:
+        if not isinstance(o, dict):
+            continue
+        raw = o.get("url")
+        if isinstance(raw, str) and raw.strip().startswith(("http://", "https://")):
+            return raw.strip()
+    return None
+
+
 def fetch_biletimgo_venues(
     session: requests.Session,
     city_id: str,
@@ -1287,6 +1315,7 @@ def fetch_biletimgo_venues(
             image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
 
             price_type, price_text = _extract_offer_price(ev.get("offers"))
+            ticket_url = _extract_offer_url(ev.get("offers")) or link
             raw_desc = clean_whitespace(
                 BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
             )
@@ -1309,6 +1338,7 @@ def fetch_biletimgo_venues(
                     location_name=venue_name,
                     location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
                     image_url=image_url,
+                    ticket_url=ticket_url,
                 )
             )
     return results
@@ -1369,6 +1399,7 @@ def fetch_bilettakvimi_venues(
             image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
 
             price_type, price_text = _extract_offer_price(ev.get("offers"))
+            ticket_url = _extract_offer_url(ev.get("offers")) or link
             raw_desc = clean_whitespace(
                 BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
             )
@@ -1391,6 +1422,7 @@ def fetch_bilettakvimi_venues(
                     location_name=venue_name,
                     location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
                     image_url=image_url,
+                    ticket_url=ticket_url,
                 )
             )
     return results

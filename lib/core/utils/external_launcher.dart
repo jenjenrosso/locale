@@ -65,6 +65,27 @@ abstract final class ExternalLauncher {
     return _launchExternal(uri);
   }
 
+  /// Bilet ve etkinlik sayfalarını Chrome Custom Tabs (inAppBrowserView) ile
+  /// uygulama içinden kopmadan açar; cihazın mevcut Chrome/Google oturumunu ve
+  /// otomatik doldurma bilgilerini paylaşır. Desteklenmezse harici tarayıcıya düşer.
+  static Future<bool> openInAppBrowser(String url) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      return false;
+    }
+    try {
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.inAppBrowserView,
+        browserConfiguration: const BrowserConfiguration(showTitle: true),
+      );
+      if (opened) return true;
+    } catch (_) {
+      // Custom Tabs desteklenmiyorsa harici tarayıcı ile devam edilir.
+    }
+    return _launchExternal(uri);
+  }
+
   static Future<ShareResult> sharePost({
     required String title,
     required String businessName,

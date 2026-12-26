@@ -132,15 +132,25 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
   }
 
-  Future<void> _onOpenSourceUrl(FeedPost post) async {
-    final url = post.sourceUrl;
-    if (url == null) return;
-    final ok = await ExternalLauncher.openWebUrl(url);
+  Future<void> _openExternalPage(String url, String errorLabel) async {
+    final ok = await ExternalLauncher.openInAppBrowser(url);
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('İlan sitesi açılamadı.')),
+        SnackBar(content: Text(errorLabel)),
       );
     }
+  }
+
+  Future<void> _onOpenSourceUrl(FeedPost post) async {
+    final url = post.effectiveTicketUrl ?? post.sourceUrl;
+    if (url == null) return;
+    await _openExternalPage(url, 'İlan sitesi açılamadı.');
+  }
+
+  Future<void> _onBuyTicket(FeedPost post) async {
+    final url = post.effectiveTicketUrl;
+    if (url == null) return;
+    await _openExternalPage(url, 'Bilet sayfası açılamadı.');
   }
 
   @override
@@ -177,7 +187,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
         final theme = Theme.of(context);
         final accent = AppTheme.accentForPostType(post.postType);
-        final hasSourceUrl = post.sourceUrl != null;
+        final hasSourceUrl = post.sourceUrl != null || post.ticketUrl != null;
+        final isTicketed = post.isTicketedEvent;
 
         return Scaffold(
           appBar: AppBar(
@@ -229,6 +240,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                 ? () => _onWhatsApp(post)
                 : null,
             onOpenSource: hasSourceUrl ? () => _onOpenSourceUrl(post) : null,
+            onBuyTicket: isTicketed ? () => _onBuyTicket(post) : null,
             onCall: () => _onCall(post),
             onDirections: post.effectiveMapsUrl != null
                 ? () => _onDirections(post)
@@ -408,11 +420,11 @@ class _SourceWebsiteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isPaidEvent = post.postType == PostType.event && !post.isFreeEvent;
+    final isTicketed = post.isTicketedEvent;
     final accent = AppTheme.accentForPostType(post.postType);
-    final sourceLabel = post.sourceName ?? 'İlan Kaynağı';
-    final host = post.sourceHost;
-    final ctaLabel = isPaidEvent ? 'Bilet & Siteye Git' : 'İlan Sitesine Git';
+    final sourceLabel = post.sourceName ?? 'Etkinlik Kaynağı';
+    final host = isTicketed ? (post.ticketHost ?? post.sourceHost) : post.sourceHost;
+    final ctaLabel = isTicketed ? 'Bilet Al' : 'İlan Sitesine Git';
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -437,8 +449,8 @@ class _SourceWebsiteCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      isPaidEvent
-                          ? Icons.confirmation_number_outlined
+                      isTicketed
+                          ? Icons.confirmation_number_rounded
                           : Icons.language_rounded,
                       size: 20,
                       color: accent,
@@ -450,7 +462,9 @@ class _SourceWebsiteCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Kaynak: $sourceLabel',
+                          isTicketed
+                              ? 'Bilet Satış: $sourceLabel'
+                              : 'Kaynak: $sourceLabel',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
@@ -481,9 +495,25 @@ class _SourceWebsiteCard extends StatelessWidget {
                   foregroundColor: Colors.white,
                   minimumSize: const Size(0, 44),
                 ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                icon: Icon(
+                  isTicketed
+                      ? Icons.confirmation_number_rounded
+                      : Icons.open_in_new_rounded,
+                  size: 18,
+                ),
                 label: Text(ctaLabel),
               ),
+              if (isTicketed) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Uygulama içi tarayıcıda açılır; cihazındaki Chrome oturumu ve kayıtlı bilgilerinle hızlıca devam edebilirsin.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
           ),
         ),
@@ -680,6 +710,7 @@ class _BottomActionBar extends StatelessWidget {
     required this.post,
     required this.onWhatsApp,
     required this.onOpenSource,
+    required this.onBuyTicket,
     required this.onCall,
     required this.onDirections,
   });
@@ -687,18 +718,21 @@ class _BottomActionBar extends StatelessWidget {
   final FeedPost post;
   final VoidCallback? onWhatsApp;
   final VoidCallback? onOpenSource;
+  final VoidCallback? onBuyTicket;
   final VoidCallback onCall;
   final VoidCallback? onDirections;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isPaidEvent = post.postType == PostType.event && !post.isFreeEvent;
     final accent = AppTheme.accentForPostType(post.postType);
 
-    // Otomatik etkinlik veya WhatsApp'ı olmayan web bağlantılı ilanlarda
-    // birincil aksiyon doğrudan "Siteye Git / Bilet & Detay" olur.
-    final preferSourcePrimary = onWhatsApp == null && onOpenSource != null;
+    // Ücretli / bilet bağlantılı etkinliklerde her zaman belirgin "Bilet Al"
+    // butonu birincil aksiyon olur; WhatsApp'ı olmayan kaynaklı ilanlarda ise
+    // "Siteye Git" birincil aksiyon olarak öne çıkarılır.
+    final preferTicketPrimary = onBuyTicket != null;
+    final preferSourcePrimary =
+        !preferTicketPrimary && onWhatsApp == null && onOpenSource != null;
 
     return Container(
       decoration: BoxDecoration(
@@ -715,18 +749,24 @@ class _BottomActionBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(
             children: [
-              if (preferSourcePrimary) ...[
+              if (preferTicketPrimary || preferSourcePrimary) ...[
                 Expanded(
                   flex: 2,
                   child: FilledButton.icon(
-                    onPressed: onOpenSource,
+                    onPressed:
+                        preferTicketPrimary ? onBuyTicket : onOpenSource,
                     style: FilledButton.styleFrom(
                       backgroundColor: accent,
                       foregroundColor: Colors.white,
                     ),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    icon: Icon(
+                      preferTicketPrimary
+                          ? Icons.confirmation_number_rounded
+                          : Icons.open_in_new_rounded,
+                      size: 18,
+                    ),
                     label: Text(
-                      isPaidEvent ? 'Bilet & Detay' : 'Siteye Git',
+                      preferTicketPrimary ? 'Bilet Al' : 'Siteye Git',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -746,15 +786,23 @@ class _BottomActionBar extends StatelessWidget {
                 ],
                 const SizedBox(width: 8),
                 IconButton.outlined(
-                  tooltip: AppStrings.callCta,
-                  onPressed: onCall,
+                  tooltip: onWhatsApp != null
+                      ? AppStrings.whatsappCta
+                      : AppStrings.callCta,
+                  onPressed: onWhatsApp ?? onCall,
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(Icons.call_outlined, size: 20),
+                  icon: Icon(
+                    onWhatsApp != null
+                        ? Icons.chat_rounded
+                        : Icons.call_outlined,
+                    size: 20,
+                    color: onWhatsApp != null ? const Color(0xFF15803D) : null,
+                  ),
                 ),
               ] else ...[
                 if (onWhatsApp != null) ...[

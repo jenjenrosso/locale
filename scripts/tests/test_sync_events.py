@@ -73,6 +73,12 @@ class SyncEventsUnitTests(unittest.TestCase):
         self.assertEqual(parsed[0].price_type, "paid")
         self.assertEqual(parsed[0].price_text, "Bilet bilgisi kaynak sitede")
         self.assertNotEqual(parsed[0].source_url, parsed[1].source_url)
+        self.assertEqual(parsed[0].ticket_url, "https://enjoyvent.com/etkinlik/donusum-kafka")
+        payload = parsed[0].to_post_payload("biz-1")
+        self.assertEqual(
+            payload["meta"]["ticket_url"],
+            "https://enjoyvent.com/etkinlik/donusum-kafka",
+        )
         self.assertIn("Kaynak: Enjoyvent", parsed[0].description)
 
     def test_etkinlikio_rss_and_dedupe_priority(self) -> None:
@@ -96,6 +102,14 @@ class SyncEventsUnitTests(unittest.TestCase):
         )
         self.assertEqual(len(rss_events), 1)
         self.assertEqual(rss_events[0].image_url, "https://cdn.example.com/grinko.jpg")
+        self.assertEqual(
+            rss_events[0].ticket_url,
+            "https://etkinlik.io/etkinlik/316325/evgeny-grinko",
+        )
+        self.assertEqual(
+            se._extract_offer_url([{"price": "500", "url": "https://bilet.example.com/al"}]),
+            "https://bilet.example.com/al",
+        )
 
         enjoyvent_dup = dataclasses.replace(
             rss_events[0],

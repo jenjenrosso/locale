@@ -90,6 +90,9 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
   - **Nöbetçi Eczane (`sync-duty-pharmacies.yml`):** CollectAPI tamamen kaldırıldı; 81 ilin tamamı ücretsiz **Eczane Adresi API (`CC BY 4.0`)** + **`public.pharmacy_geocode_cache`** + kibarca sınırlandırılmış Nominatim geocoder ile günlük yenilenir.
   - **Statik OSM Harita Paketleri (`sync-city-pois.yml`):** Aylık olarak 81 ilin OSM katmanlarını (`pois/{city_id}.json`) üretip `gh-pages/pois/` CDN dizinine güvenli `git worktree` ile yayınlar (Supabase'de 0 ekstra satır).
   - **Haftalık Özet (`weekly-digest.yml`):** 81 aktif ildeki `event` ve `announcement` sayılarını özetler.
+- **Doğrudan "Bilet Al" & Chrome Custom Tabs (`external_launcher.dart`, `feed_post.dart`, `post_detail_screen.dart`, `sync_events.py`, `AndroidManifest.xml`):**
+  - Enjoyvent, Etkinlik.io, BiletimGO ve Bilet Takvimi'nden `meta.ticket_url` doğrudan kaydedilir (yoksa `source_url` yedek).
+  - Ücretli/biletli etkinliklerde alt bar ve detay kartındaki **`Bilet Al`** butonu **Chrome Custom Tabs (`LaunchMode.inAppBrowserView`)** ile uygulama içinde açılır; cihazdaki Chrome/Google oturumu ve otomatik doldurma paylaşılır (3. parti bilet sitelerinde güvenli auto-login yerine Play Store uyumlu standart akış).
 
 ---
 

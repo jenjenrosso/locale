@@ -65,8 +65,46 @@ void main() {
     final post = _makePost(description: 'Ücretsiz açık hava buluşması.');
 
     expect(post.sourceUrl, isNull);
+    expect(post.ticketUrl, isNull);
+    expect(post.effectiveTicketUrl, isNull);
+    expect(post.isTicketedEvent, isFalse);
     expect(post.sourceName, isNull);
     expect(post.sourceHost, isNull);
     expect(post.displayDescription, 'Ücretsiz açık hava buluşması.');
+  });
+
+  test('ticketUrl varsa effectiveTicketUrl doğrudan bilet satış linkini tercih eder', () {
+    final post = _makePost(
+      meta: const {
+        'source_url': 'https://enjoyvent.com/tr/etkinlik/soon#2027-01-09',
+        'ticket_url': 'https://www.bubilet.com.tr/etkinlik/soon?ref=locale',
+        'price_type': 'paid',
+      },
+    );
+
+    expect(post.ticketUrl, 'https://www.bubilet.com.tr/etkinlik/soon?ref=locale');
+    expect(
+      post.effectiveTicketUrl,
+      'https://www.bubilet.com.tr/etkinlik/soon?ref=locale',
+    );
+    expect(post.ticketHost, 'bubilet.com.tr');
+    expect(post.isTicketedEvent, isTrue);
+  });
+
+  test('Ücretli etkinlikte ticket_url yoksa sourceUrl yedek olarak kullanılır', () {
+    final post = _makePost(
+      meta: const {
+        'source_url': 'https://etkinlik.io/etkinlik/316325/evgeny-grinko',
+        'price_type': 'paid',
+      },
+    );
+
+    expect(post.ticketUrl, isNull);
+    expect(
+      post.effectiveTicketUrl,
+      'https://etkinlik.io/etkinlik/316325/evgeny-grinko',
+    );
+    expect(post.ticketHost, 'etkinlik.io');
+    expect(post.isTicketedEvent, isTrue);
   });
 }
