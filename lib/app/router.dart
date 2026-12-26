@@ -11,11 +11,9 @@ import '../features/admin/presentation/admin_settings_screen.dart';
 import '../features/business/presentation/business_application_screen.dart';
 import '../features/business/presentation/business_dashboard_screen.dart';
 import '../features/business/presentation/business_profile_screen.dart';
-import '../features/business/presentation/business_qr_poster_screen.dart';
 import '../features/business/presentation/business_store_screen.dart';
 import '../features/business/presentation/communities_directory_screen.dart';
 import '../features/business/presentation/post_editor_screen.dart';
-import '../features/business/presentation/qr_checkin_scanner_screen.dart';
 import '../features/cities/presentation/cities_providers.dart';
 import '../features/cities/presentation/city_selection_screen.dart';
 import '../features/feed/presentation/discover_screen.dart';
@@ -206,14 +204,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final mine = state.uri.queryParameters['mine'] == '1';
           return CommunitiesDirectoryScreen(initialOnlyMine: mine);
         },
-      ),
-      GoRoute(
-        path: '/business-qr',
-        builder: (context, state) => const BusinessQrPosterScreen(),
-      ),
-      GoRoute(
-        path: '/qr-scan',
-        builder: (context, state) => const QrCheckinScannerScreen(),
       ),
       GoRoute(
         path: '/business-apply',
@@ -486,8 +476,8 @@ class _IndividualSideNavItem extends StatelessWidget {
   }
 }
 
-/// Locale Kurumsal alt menüsü: sol "İlanlarım", ortada yuvarlak bordo "+"
-/// (Yeni İlan), sağda "Mağazam".
+/// Locale Topluluk alt menüsü: sol "Paylaşımlarım", ortada yuvarlak bordo "+"
+/// (Yeni Paylaşım), sağda "Topluluğum".
 class _BusinessShellScaffold extends StatelessWidget {
   const _BusinessShellScaffold({required this.navigationShell});
 
@@ -515,7 +505,7 @@ class _BusinessShellScaffold extends StatelessWidget {
                     icon: current == 0
                         ? Icons.campaign_rounded
                         : Icons.campaign_outlined,
-                    label: 'İlanlarım',
+                    label: 'Paylaşımlarım',
                     selected: current == 0,
                     onTap: () => navigationShell.goBranch(
                       0,
@@ -527,7 +517,7 @@ class _BusinessShellScaffold extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Semantics(
                     button: true,
-                    label: 'Yeni İlan Yayınla',
+                    label: 'Yeni Paylaşım',
                     child: Material(
                       color: AppTheme.brandCrimson,
                       shape: const CircleBorder(),
@@ -551,9 +541,9 @@ class _BusinessShellScaffold extends StatelessWidget {
                 Expanded(
                   child: _BusinessNavItem(
                     icon: current == 1
-                        ? Icons.storefront_rounded
-                        : Icons.storefront_outlined,
-                    label: 'Mağazam',
+                        ? Icons.groups_2_rounded
+                        : Icons.groups_2_outlined,
+                    label: 'Topluluğum',
                     selected: current == 1,
                     onTap: () => navigationShell.goBranch(
                       1,

@@ -48,7 +48,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
   final _eventPriceController = TextEditingController();
   final _salaryController = TextEditingController();
 
-  PostType _postType = PostType.campaign;
+  PostType _postType = PostType.event;
   PostAudience _audience = PostAudience.public;
   String? _district;
   bool _eventIsFree = true;
@@ -66,7 +66,10 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _postType = widget.args?.initialType ?? PostType.campaign;
+    final initial = widget.args?.initialType;
+    _postType = (initial != null && PostType.activeUiTypes.contains(initial))
+        ? initial
+        : PostType.event;
     _expiresAt = _defaultExpiryFor(_postType);
   }
 
@@ -372,22 +375,9 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
     final businessAsync = ref.watch(myBusinessProvider);
     final myPostsAsync = ref.watch(myBusinessPostsProvider);
     final selectedCity = ref.watch(selectedCityProvider);
-    final districts = selectedCity?.districts ??
-        const [
-          'Merkez',
-          'Kepez',
-          'Biga',
-          'Gelibolu',
-          'Çan',
-          'Ezine',
-          'Ayvacık',
-          'Bozcaada',
-          'Gökçeada',
-          'Bayramiç',
-          'Lapseki',
-          'Yenice',
-          'Eceabat',
-        ];
+    final districts = (selectedCity != null && selectedCity.districts.isNotEmpty)
+        ? selectedCity.districts
+        : const ['Merkez'];
 
     final isEditing = widget.args?.isEditing ?? false;
     final activeCount = (myPostsAsync.asData?.value ?? const <BusinessPost>[])
@@ -398,10 +388,10 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
       appBar: AppBar(
         title: Text(
           isEditing
-              ? 'İlanı Düzenle'
+              ? 'Paylaşımı Düzenle'
               : widget.args?.duplicateFrom != null
                   ? 'Kopyala ve Yeniden Yayınla'
-                  : 'Yeni İlan Yayınla',
+                  : 'Yeni Etkinlik / Duyuru',
         ),
       ),
       body: businessAsync.when(
@@ -413,7 +403,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'İlan yayınlamak için onaylı bir kurumsal hesaba sahip olmalısınız.',
+                  'Paylaşım yayınlamak için onaylı bir topluluk hesabına sahip olmalısınız.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -428,7 +418,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
               children: [
-                // Aktif ilan kapasite göstergesi
+                // Aktif paylaşım kapasite göstergesi
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -454,7 +444,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '$activeCount/5 aktif ilan kullanılıyor',
+                          '$activeCount/5 aktif paylaşım kullanılıyor',
                           style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: activeCount >= 5 && !isEditing
@@ -468,9 +458,9 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // İlan Türü Seçimi
+                // Paylaşım Türü Seçimi
                 Text(
-                  'İlan Türü',
+                  'Paylaşım Türü',
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -478,9 +468,9 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                 const SizedBox(height: 8),
                 SegmentedButton<PostType>(
                   segments: [
-                    for (final type in (_postType == PostType.job
-                        ? PostType.values
-                        : PostType.activeUiTypes))
+                    for (final type in (PostType.activeUiTypes.contains(_postType)
+                        ? PostType.activeUiTypes
+                        : [...PostType.activeUiTypes, _postType]))
                       ButtonSegment<PostType>(
                         value: type,
                         icon: Icon(type.icon, size: 18),
@@ -743,7 +733,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                     maxLength: 100,
                     decoration: const InputDecoration(
                       labelText: 'Etkinlik Yeri (İsteğe Bağlı)',
-                      hintText: 'Boş bırakılırsa işletme adresi kullanılır',
+                      hintText: 'Boş bırakılırsa topluluk buluşma adresi kullanılır',
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -841,7 +831,7 @@ class _PostEditorScreenState extends ConsumerState<PostEditorScreen> {
                         )
                       : const Icon(Icons.publish_rounded),
                   label: Text(
-                    isEditing ? 'Değişiklikleri Kaydet' : 'İlanı Yayınla',
+                    isEditing ? 'Değişiklikleri Kaydet' : 'Yayınla',
                   ),
                 ),
               ],

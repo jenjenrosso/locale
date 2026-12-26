@@ -35,9 +35,30 @@ class TravelEstimate {
   String get compactSummary => distanceLabel;
 }
 
-/// Çanakkale harita, koordinat ayıklama ve Haversine mesafe/süre yardımcıları.
+/// Türkiye harita, koordinat ayıklama ve Haversine mesafe/süre yardımcıları.
 abstract final class GeoUtils {
+  static const GeoPoint turkiyeCenter = GeoPoint(39.0, 35.2);
   static const GeoPoint canakkaleCenter = GeoPoint(40.1553, 26.4142);
+
+  /// Türkçe karakter duyarsız arama normalizasyonu (`Çanakkale` -> `canakkale`).
+  static String normalizeTr(String raw) {
+    return raw
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'i')
+        .replaceAll('ı', 'i')
+        .replaceAll('Ç', 'c')
+        .replaceAll('ç', 'c')
+        .replaceAll('Ğ', 'g')
+        .replaceAll('ğ', 'g')
+        .replaceAll('Ö', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('Ş', 's')
+        .replaceAll('ş', 's')
+        .replaceAll('Ü', 'u')
+        .replaceAll('ü', 'u')
+        .toLowerCase()
+        .trim();
+  }
 
   static const double _earthRadiusMeters = 6371000.0;
 

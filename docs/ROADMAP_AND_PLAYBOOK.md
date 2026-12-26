@@ -71,6 +71,26 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
   - Harita Modu üst katmanlarından tek dokunuşla açılıp kapanabilir (varsayılan kapalı, etkinlik/kampanya akışını boğmaz).
 - **Haftalık Şehir Özeti (`scripts/send_digest.py`, `.github/workflows/weekly-digest.yml`):** Her Cuma 18:00 TR'de hafta sonu etkinlik ve kampanyalarını özetler (`FIREBASE_SERVICE_ACCOUNT_JSON` eklendiğinde FCM topic'ine otomatik push atar).
 
+### Faz F — Türkiye Geneli 81 İl Altyapısı & Saf Etkinlik + Topluluk Platformuna Geçiş (Tamamlandı — Kod Hazır ✅)
+- **Stratejik Ürün Dönüşümü (Ticari İşletmeler Kaldırıldı):**
+  - Uygulama kapsamı tamamen **Türkiye geneli 81 il şehir etkinlikleri** ve **etkinlik grupları / topluluk duyuruları** üzerine odaklandı.
+  - **`Kampanyalar` sekmesi**, ticari işletme kategorileri (`kafe`, `restoran`, `magaza`, `diger` — veritabanı uyumluluğu için enum'da saklı ama UI'da gizli), ticari **`QR Puanlama Afişim` / `QR Okut & Puanla`** ekranları ve haritadaki **`Kampanyalar` / `Mekânlar`** katmanları arayüzden kaldırıldı.
+  - Keşfet akışı yalnızca **2 odak sekmeden** oluşur: **`Etkinlikler`** (solda) ve **`Duyurular`** (sağda — `Herkese Açık` / `Sadece Üyelere` + `Kayıtlı Topluluklar` dizini ve açık/onaylı üyelik).
+  - İkinci arayüz (`Locale Kurumsal` / `Mağazam`) tamamen **`Locale Topluluk`** (`Paylaşımlarım · [ + ] · Topluluğum`) olarak yenilendi.
+- **81 İl Master Verisi & Migration `007` (`scripts/generate_81_cities.py`, `scripts/config/cities_tr.json`, `supabase/migrations/007_turkiye_81_cities.sql`):**
+  - Canlı `eczaneadresi.com/api/public/v1/iller`, `api.enjoyvent.com/public/v1/cities` ve `etkinlik.io/rss/bilgi` kaynaklarından 81 ilin tamamı resmi ilçeleri, plaka kodları, merkez koordinatları, bbox sınırları ve kaynak eşlemeleriyle üretildi (**81/81 eşleşme, 0 eksik**).
+  - `public.cities` tablosuna `plate_code`, `center_lat/lng`, `bbox_*`, `enjoyvent_slug`, `etkinlikio_city_id` kolonları eklendi ve **81 ilin tamamı `is_active = true`** olarak tanımlandı.
+  - Kalıcı **`public.pharmacy_geocode_cache`** tablosu ve `idx_city_pois_city_cat_lat_lng` viewport indeksi eklendi.
+- **81 İl Flutter Deneyimi (`city.dart`, `city_selection_screen.dart`, `discover_map_view.dart`, `city_poi.dart`, `admin_settings_screen.dart`):**
+  - **Şehir Seçim Ekranı:** Plaka kodlu 81 il listesi, Türkçe karakter duyarsız canlı arama (`GeoUtils.normalizeTr`) ve **"Konumumdan Şehri Bul"** GPS ile en yakın il algılama.
+  - **81 İl Harita Modu:** Seçilen ile göre harita kamerası dinamik olarak il merkezine gider; yalnızca **Etkinlikler** + **Nöbetçi Eczane** + **CDN Statik Şehir POI Paketleri** (`https://jenjenrosso.github.io/locale/pois/{city_id}.json`, 7 gün `SharedPreferences` önbellekli) birleştirilir.
+  - **Yönetici 81 İl Arama:** `AdminSettingsScreen` içinde plaka ve isimle canlı arama yaparak tüm iller tek tıkla açılıp kapatılabilir.
+- **81 İl Otomasyon & CDN Boru Hattı (`sync_events.py`, `sync_city_pois.py`, `send_digest.py`, `.github/workflows/`):**
+  - **Etkinlikler (`sync-events.yml`):** `--city all-active` + **Delta Fetch** (Supabase'de zaten kayıtlı olan Enjoyvent etkinlikleri için detay endpoint'i tekrar çağrılmaz) + il bazlı otomatik hayalet rehber (`{İl} Kültür & Etkinlik Rehberi`); Çanakkale'nin belediye/ÇOMÜ/BiletimGO/BiletTakvimi adaptörleri opsiyonel eklenti olarak korundu.
+  - **Nöbetçi Eczane (`sync-duty-pharmacies.yml`):** CollectAPI tamamen kaldırıldı; 81 ilin tamamı ücretsiz **Eczane Adresi API (`CC BY 4.0`)** + **`public.pharmacy_geocode_cache`** + kibarca sınırlandırılmış Nominatim geocoder ile günlük yenilenir.
+  - **Statik OSM Harita Paketleri (`sync-city-pois.yml`):** Aylık olarak 81 ilin OSM katmanlarını (`pois/{city_id}.json`) üretip `gh-pages/pois/` CDN dizinine güvenli `git worktree` ile yayınlar (Supabase'de 0 ekstra satır).
+  - **Haftalık Özet (`weekly-digest.yml`):** 81 aktif ildeki `event` ve `announcement` sayılarını özetler.
+
 ---
 
 ## 3. Kalan Fazlar (Yol Haritası)
@@ -78,11 +98,12 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | Faz | Kapsam | Durum |
 |---|---|---|
 | **Faz A** | Canlı Supabase, APK testi, Admin kurulumu | ✅ Tamamlandı |
-| **Faz B** | 3 ayrı arayüz, ortalı `locale` alt menü, `Kampanyalar · Etkinlikler · Duyurular`, Kayıtlı Topluluklar + Açık/Onaylı üyelik, QR + GPS puanlama, akıllı arama, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
-| **Faz D** | Günlük 6 kaynaklı etkinlik otomasyonu + 942 şehir harita katmanı + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
+| **Faz B** | 3 ayrı arayüz, ortalı `locale` alt menü, Kayıtlı Topluluklar + Açık/Onaylı üyelik, akıllı arama, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
+| **Faz D** | Günlük çok kaynaklı etkinlik otomasyonu + şehir harita katmanları + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
+| **Faz F** | **Türkiye Geneli 81 İl Genişlemesi + Saf Etkinlik & Topluluk Platformu** (ticari işletmeler/kampanyalar/QR kaldırıldı, CollectAPI kaldırıldı, `007_turkiye_81_cities.sql`, Delta Fetch, CDN statik OSM paketleri) | ✅ Kodlandı (`007` SQL çalıştırılmayı bekliyor) |
 | **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
 | **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
-| **Faz 2** | Yayın sonrası: yeni şehirlerin açılması, işletme/topluluk büyüme metrikleri, gelir modeli ("Öne Çıkar") | 🔮 Sonra |
+| **Faz 2** | Yayın sonrası: Büyükşehir belediye kültür-sanat eklentileri (İBB, ABB, İzmirBB vb.), topluluk büyüme metrikleri, ölçekli harita altlığı (MapTiler/Protomaps) | 🔮 Sonra |
 
 ---
 

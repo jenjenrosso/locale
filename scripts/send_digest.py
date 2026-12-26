@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """
-Locale — Haftalık / Hafta Sonu Şehir Özeti Bildirim Betiği.
+Locale — Haftalık / Hafta Sonu 81 İl Etkinlik & Topluluk Duyurusu Özeti Bildirim Betiği.
 
-Supabase `feed_posts` görünümünden aktif etkinlik ve kampanya sayılarını okur,
-özet mesajını üretir. `FCM_SERVER_KEY` tanımlıysa ilgili şehir topic'ine
-(`canakkale_event`) bildirim gönderir; değilse yalnızca GitHub Step Summary'ye yazar.
+Supabase `cities` tablosundan tüm aktif illeri, `feed_posts` görünümünden ise
+aktif `event` ve `announcement` sayılarını okur. `FCM_SERVER_KEY` tanımlıysa
+içeriği olan her ilin `{city_id}_event` topic'ine bildirim gönderir; değilse
+özet tabloyu GitHub Step Summary'ye yazar.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from collections import defaultdict
+
 import requests
 
 
@@ -26,48 +29,102 @@ def main() -> int:
         "Authorization": f"Bearer {service_key}",
     }
 
-    resp = requests.get(
-        f"{supabase_url}/rest/v1/feed_posts",
-        params={"select": "id,type", "city_id": "eq.canakkale", "limit": 500},
+    cities_resp = requests.get(
+        f"{supabase_url}/rest/v1/cities",
+        params={
+            "select": "id,name",
+            "is_active": "eq.true",
+            "order": "sort_order.asc,name.asc",
+            "limit": 200,
+        },
         headers=headers,
         timeout=20,
     )
-    resp.raise_for_status()
-    rows = resp.json()
+    cities_resp.raise_for_status()
+    cities = cities_resp.json()
 
-    event_count = sum(1 for r in rows if r.get("type") == "event")
-    campaign_count = sum(1 for r in rows if r.get("type") == "campaign")
-
-    title = "Bu hafta sonu Çanakkale'de ne var?"
-    body = (
-        f"Şu an {event_count} güncel etkinlik ve {campaign_count} yerel kampanya "
-        "seni bekliyor — Locale'de keşfet!"
-    )
+    # Aktif etkinlik ve topluluk duyurularını sayfalayarak çek.
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: {"event": 0, "announcement": 0})
+    offset = 0
+    page_size = 1000
+    while True:
+        posts_resp = requests.get(
+            f"{supabase_url}/rest/v1/feed_posts",
+            params={
+                "select": "city_id,type",
+                "type": "in.(event,announcement)",
+                "limit": page_size,
+                "offset": offset,
+            },
+            headers=headers,
+            timeout=20,
+        )
+        posts_resp.raise_for_status()
+        rows = posts_resp.json()
+        for r in rows:
+            cid = r.get("city_id")
+            ptype = r.get("type")
+            if cid and ptype in ("event", "announcement"):
+                counts[cid][ptype] += 1
+        if len(rows) < page_size:
+            break
+        offset += page_size
 
     fcm_key = os.environ.get("FCM_SERVER_KEY", "").strip()
-    sent_status = "Önizleme (FCM_SERVER_KEY tanımlı değil)"
-    if fcm_key:
-        fcm_resp = requests.post(
-            "https://fcm.googleapis.com/fcm/send",
-            headers={
-                "Authorization": f"key={fcm_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "to": "/topics/canakkale_event",
-                "notification": {"title": title, "body": body},
-                "data": {"city_id": "canakkale", "type": "digest"},
-            },
-            timeout=15,
-        )
-        sent_status = f"FCM HTTP {fcm_resp.status_code}"
+    total_events = sum(v["event"] for v in counts.values())
+    total_announcements = sum(v["announcement"] for v in counts.values())
+    active_with_content = [
+        c for c in cities
+        if (counts[c["id"]]["event"] + counts[c["id"]]["announcement"]) > 0
+    ]
 
-    summary = (
-        f"## Locale Haftalık Özet\n\n"
-        f"- **Başlık:** {title}\n"
-        f"- **Mesaj:** {body}\n"
-        f"- **Durum:** {sent_status}\n"
-    )
+    lines = [
+        f"## Locale Haftalık 81 İl Özeti ({len(cities)} aktif il)",
+        "",
+        f"- **İçerik bulunan il:** `{len(active_with_content)}/{len(cities)}`",
+        f"- **Toplam aktif etkinlik:** `{total_events}`",
+        f"- **Toplam topluluk duyurusu:** `{total_announcements}`",
+        f"- **FCM durumu:** {'Aktif' if fcm_key else 'Önizleme (FCM_SERVER_KEY tanımlı değil)'}",
+        "",
+        "| Şehir | Etkinlik | Duyuru | Bildirim |",
+        "|---|---:|---:|---|",
+    ]
+
+    for c in active_with_content:
+        cid = c["id"]
+        cname = c["name"]
+        ev_n = counts[cid]["event"]
+        ann_n = counts[cid]["announcement"]
+        title = f"Bu hafta sonu {cname} gündeminde ne var?"
+        if ev_n > 0 and ann_n > 0:
+            body = f"{ev_n} güncel etkinlik ve {ann_n} topluluk duyurusu seni bekliyor — Locale'de keşfet!"
+        elif ev_n > 0:
+            body = f"{cname} genelinde {ev_n} güncel etkinlik seni bekliyor — Locale'de keşfet!"
+        else:
+            body = f"Topluluklardan {ann_n} güncel duyuru paylaşıldı — Locale'de göz at!"
+
+        status = "Önizleme"
+        if fcm_key:
+            try:
+                fcm_resp = requests.post(
+                    "https://fcm.googleapis.com/fcm/send",
+                    headers={
+                        "Authorization": f"key={fcm_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "to": f"/topics/{cid}_event",
+                        "notification": {"title": title, "body": body},
+                        "data": {"city_id": cid, "type": "digest"},
+                    },
+                    timeout=15,
+                )
+                status = f"HTTP {fcm_resp.status_code}"
+            except Exception as exc:  # noqa: BLE001
+                status = f"Hata: {exc}"[:60]
+        lines.append(f"| `{cid}` ({cname}) | {ev_n} | {ann_n} | {status} |")
+
+    summary = "\n".join(lines) + "\n"
     print(summary)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:

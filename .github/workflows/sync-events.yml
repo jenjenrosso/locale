@@ -1,4 +1,4 @@
-name: Günlük Etkinlik Senkronizasyonu
+name: Günlük Etkinlik Senkronizasyonu (81 İl)
 
 on:
   schedule:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       city:
-        description: "Şehir slug (ör. canakkale)"
+        description: "Şehir slug, virgüllü liste veya 'all-active' (81 il)"
         required: false
-        default: "canakkale"
+        default: "all-active"
       sources:
         description: "Kaynaklar (virgülle: belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio)"
         required: false
@@ -18,7 +18,7 @@ on:
         description: "Veritabanına yazmadan yalnızca test et"
         type: boolean
         required: false
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
@@ -46,12 +46,12 @@ jobs:
       - name: Birim testlerini çalıştır
         run: python -m unittest discover -s scripts/tests -v
 
-      - name: Etkinlikleri senkronize et
+      - name: 81 İl etkinliklerini senkronize et (Delta Fetch)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          CITY="${{ github.event.inputs.city || 'canakkale' }}"
+          CITY="${{ github.event.inputs.city || 'all-active' }}"
           SOURCES="${{ github.event.inputs.sources || 'belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio' }}"
           EXTRA_FLAGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.dry_run }}" = "true" ]; then

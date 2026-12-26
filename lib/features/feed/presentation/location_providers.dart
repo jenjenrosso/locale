@@ -106,10 +106,15 @@ final userLocationProvider =
   UserLocationNotifier.new,
 );
 
-/// Seçili şehre ait şehir noktaları (canlı Supabase `city_pois` + yerel yedek).
+/// Seçili şehre ait şehir noktaları (canlı Supabase `city_pois` + CDN statik OSM paketi).
 final cityPoisProvider = FutureProvider<CityPoiBundle?>((ref) async {
   final cityId = ref.watch(selectedCityIdProvider);
   if (cityId == null || cityId.isEmpty) return null;
   final client = ref.watch(supabaseClientProvider);
-  return CityPoiBundle.loadLiveOrAsset(client: client, cityId: cityId);
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return CityPoiBundle.loadLiveOrAsset(
+    client: client,
+    cityId: cityId,
+    prefs: prefs,
+  );
 });

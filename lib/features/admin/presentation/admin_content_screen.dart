@@ -18,7 +18,7 @@ import '../../feed/domain/feed_post.dart';
 import '../../feed/presentation/feed_providers.dart';
 import 'admin_providers.dart';
 
-/// Locale Yönetici (3. Arayüz) — Tüm Aktif İlanlar ve Kurumlar Yönetimi.
+/// Locale Yönetici (3. Arayüz) — Tüm Aktif Paylaşımlar ve Topluluklar Yönetimi.
 class AdminContentScreen extends ConsumerWidget {
   const AdminContentScreen({super.key});
 
@@ -31,16 +31,16 @@ class AdminContentScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('İçerikler & Kurumlar'),
+          title: const Text('İçerikler & Topluluklar'),
           bottom: TabBar(
             tabs: [
               Tab(
                 text: postsCount != null
-                    ? 'Aktif İlanlar ($postsCount)'
-                    : 'Aktif İlanlar',
+                    ? 'Aktif Paylaşımlar ($postsCount)'
+                    : 'Aktif Paylaşımlar',
               ),
               Tab(
-                text: bizCount != null ? 'Kurumlar ($bizCount)' : 'Kurumlar',
+                text: bizCount != null ? 'Topluluklar ($bizCount)' : 'Topluluklar',
               ),
             ],
           ),
@@ -58,7 +58,6 @@ class AdminContentScreen extends ConsumerWidget {
 
 enum _AdminPostFilter {
   all('Tümü'),
-  campaign('Kampanya'),
   event('Etkinlik'),
   announcement('Duyuru'),
   autoSynced('Otomatik');
@@ -88,7 +87,6 @@ class _ActivePostsTabState extends ConsumerState<_ActivePostsTab> {
     return all.where((p) {
       final typeMatch = switch (_filter) {
         _AdminPostFilter.all => true,
-        _AdminPostFilter.campaign => p.postType == PostType.campaign,
         _AdminPostFilter.event => p.postType == PostType.event,
         _AdminPostFilter.announcement => p.postType == PostType.announcement,
         _AdminPostFilter.autoSynced => _isAutoSynced(p),
@@ -619,17 +617,21 @@ class _CreateGhostBusinessDialogState
 
   late String _cityId;
   late String _district;
-  BusinessCategory _category = BusinessCategory.kurum;
+  BusinessCategory _category = BusinessCategory.topluluk;
   bool _submitting = false;
 
-  static const _fallbackDistricts = ['Merkez', 'Kepez', 'Biga', 'Gelibolu'];
+  static const _fallbackDistricts = ['Merkez'];
 
   @override
   void initState() {
     super.initState();
-    final activeCity = widget.cities.where((c) => c.isActive).firstOrNull ??
+    final selectedId = ref.read(selectedCityIdProvider);
+    final selectedMatch =
+        widget.cities.where((c) => c.id == selectedId).firstOrNull;
+    final activeCity = selectedMatch ??
+        widget.cities.where((c) => c.isActive).firstOrNull ??
         widget.cities.firstOrNull;
-    _cityId = activeCity?.id ?? 'canakkale';
+    _cityId = activeCity?.id ?? 'istanbul';
     final districts = _districtsForCity(_cityId);
     _district = districts.first;
   }
@@ -686,7 +688,7 @@ class _CreateGhostBusinessDialogState
         districts.contains(_district) ? _district : districts.first;
 
     return AlertDialog(
-      title: const Text('Hayalet Kurum Ekle'),
+      title: const Text('Hayalet Topluluk / Kurum Ekle'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -696,7 +698,7 @@ class _CreateGhostBusinessDialogState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Belediye, üniversite kulübü veya sahipsiz yerel mekan için doğrudan onaylı profil oluşturur.',
+                  'Belediye, üniversite kulübü, kültür merkezi veya topluluk için doğrudan onaylı profil oluşturur.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -707,22 +709,25 @@ class _CreateGhostBusinessDialogState
                   enabled: !_submitting,
                   maxLength: 60,
                   decoration: const InputDecoration(
-                    labelText: 'Kurum / İşletme Adı *',
-                    hintText: 'Örn. Kepez Kültür Merkezi',
+                    labelText: 'Topluluk / Kurum Adı *',
+                    hintText: 'Örn. Şehir Kültür Merkezi',
                   ),
                   validator: (v) => Validators.requiredText(
                     v,
-                    fieldName: 'Kurum adı',
+                    fieldName: 'Topluluk adı',
                     minLength: 2,
                     maxLength: 60,
                   ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<BusinessCategory>(
-                  initialValue: _category,
+                  initialValue: BusinessCategory.activeCommunityCategories
+                          .contains(_category)
+                      ? _category
+                      : BusinessCategory.topluluk,
                   decoration: const InputDecoration(labelText: 'Kategori *'),
                   items: [
-                    for (final c in BusinessCategory.values)
+                    for (final c in BusinessCategory.activeCommunityCategories)
                       DropdownMenuItem(value: c, child: Text(c.label)),
                   ],
                   onChanged: _submitting

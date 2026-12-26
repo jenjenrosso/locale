@@ -97,7 +97,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                 ],
                 _SectionHeader(
                   title: 'Canlı Platform Özeti',
-                  subtitle: 'Çanakkale ve tüm aktif şehirlerin anlık durumu',
+                  subtitle: 'Türkiye geneli 81 il ve toplulukların anlık durumu',
                 ),
                 const SizedBox(height: 10),
                 _KpiGrid(
@@ -262,9 +262,9 @@ class _KpiGrid extends StatelessWidget {
         iconBg: const Color(0xFFE3E7FA),
         iconFg: const Color(0xFF28357A),
         value: '${metrics.activePostsCount}',
-        label: 'Aktif İlan',
+        label: 'Aktif Paylaşım',
         subtext:
-            '${metrics.activeCampaignCount} kampanya · ${metrics.activeEventCount} etkinlik',
+            '${metrics.activeEventCount} etkinlik · ${metrics.activeAnnouncementCount} duyuru',
         onTap: onTapContent,
       ),
       _KpiTileData(
@@ -284,13 +284,13 @@ class _KpiGrid extends StatelessWidget {
         subtext: 'WA, arama, yol, paylaşım',
       ),
       _KpiTileData(
-        icon: Icons.storefront_outlined,
+        icon: Icons.groups_2_outlined,
         iconBg: const Color(0xFFF0ECFA),
         iconFg: AppTheme.eventAccent,
         value: '${metrics.approvedBusinessesCount}',
-        label: 'Onaylı Kurum',
+        label: 'Onaylı Topluluk',
         subtext:
-            '${metrics.ownedApprovedBusinessesCount} sahipli · ${metrics.ghostApprovedBusinessesCount} hayalet',
+            '${metrics.ownedApprovedBusinessesCount} sahipli · ${metrics.ghostApprovedBusinessesCount} rehber',
         onTap: onTapContent,
       ),
       _KpiTileData(
@@ -605,10 +605,11 @@ class _CategoryDistributionCard extends StatelessWidget {
               spacing: 14,
               runSpacing: 8,
               children: [
-                _LegendDot(
-                  color: AppTheme.campaignAccent,
-                  label: 'Kampanya (${metrics.activeCampaignCount})',
-                ),
+                if (metrics.activeCampaignCount > 0)
+                  _LegendDot(
+                    color: AppTheme.campaignAccent,
+                    label: 'Kampanya (${metrics.activeCampaignCount})',
+                  ),
                 _LegendDot(
                   color: AppTheme.eventAccent,
                   label: 'Etkinlik (${metrics.activeEventCount})',

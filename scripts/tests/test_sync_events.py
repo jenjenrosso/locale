@@ -129,6 +129,59 @@ class SyncEventsUnitTests(unittest.TestCase):
         self.assertEqual(events[0].district, "Merkez")
         self.assertIn("#", events[0].source_url)
 
+    def test_load_all_81_city_configs_and_canakkale_override(self) -> None:
+        all_cities = se.load_all_city_configs()
+        self.assertEqual(len(all_cities), 81)
+        self.assertIn("istanbul", all_cities)
+        self.assertIn("izmir", all_cities)
+        self.assertIn("canakkale", all_cities)
+        self.assertTrue(all_cities["canakkale"]["belediye_enabled"])
+        self.assertFalse(all_cities["istanbul"]["belediye_enabled"])
+        self.assertIn("tickets", all_cities["istanbul"]["ghost_businesses"])
+        self.assertIsNotNone(all_cities["istanbul"]["etkinlikio_city_id"])
+        self.assertEqual(all_cities["istanbul"]["enjoyvent_city_slug"], "istanbul")
+
+    def test_sync_city_pois_81_provinces_and_geocode_cache(self) -> None:
+        import sync_city_pois as scp  # noqa: E402
+
+        cities = scp.load_cities_tr()
+        self.assertEqual(len(cities), 81)
+        self.assertTrue(scp.valid_turkiye_coord(38.4237, 27.1428))
+        self.assertFalse(scp.valid_turkiye_coord(0.0, 0.0))
+        self.assertTrue(scp.valid_city_bbox_coord(40.1553, 26.4142, cities["canakkale"]))
+        self.assertFalse(scp.valid_city_bbox_coord(37.0, 35.3, cities["canakkale"]))
+
+        # Cache hit olduğunda Nominatim bütçesi tüketilmeden doğru koordinat ve Ata düzeltmesi dönmeli.
+        fake_items = [
+            {
+                "name": "EEATA ECZANESİ",
+                "district": "MERKEZ",
+                "address": "Kemalpaşa Mah.",
+                "phone": "02862170000",
+                "lat": None,
+                "lng": None,
+            }
+        ]
+        orig_fetch = scp.fetch_eczaneadresi_duty_pharmacies
+        try:
+            scp.fetch_eczaneadresi_duty_pharmacies = lambda _s, _c: fake_items
+            cache = {("canakkale", "ata", "merkez"): (40.1512, 26.4055)}
+            budget = [5]
+            pois, stats = scp.fetch_duty_pharmacies_for_city(
+                None,  # type: ignore[arg-type]
+                cities["canakkale"],
+                geocode_cache=cache,
+                nominatim_budget=budget,
+            )
+        finally:
+            scp.fetch_eczaneadresi_duty_pharmacies = orig_fetch
+
+        self.assertEqual(len(pois), 1)
+        self.assertEqual(pois[0]["name"], "Ata Eczanesi")
+        self.assertAlmostEqual(pois[0]["lat"], 40.1512, places=4)
+        self.assertEqual(stats["cache_hits"], 1)
+        self.assertEqual(budget[0], 5)
+
 
 import dataclasses  # noqa: E402
 

@@ -6,6 +6,7 @@ import '../../../app/app_mode_provider.dart';
 import '../../../app/theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/supabase/supabase_provider.dart';
+import '../../../core/utils/geo_utils.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
@@ -19,7 +20,7 @@ final _adminPackageInfoProvider = FutureProvider<PackageInfo>(
   (ref) => PackageInfo.fromPlatform(),
 );
 
-/// Locale Yönetici (3. Arayüz) — Şehir Aktivasyonu, Arayüz Geçişi ve Oturum Ayarları.
+/// Locale Yönetici (3. Arayüz) — 81 İl Şehir Aktivasyonu, Arayüz Geçişi ve Oturum Ayarları.
 class AdminSettingsScreen extends ConsumerStatefulWidget {
   const AdminSettingsScreen({super.key});
 
@@ -30,6 +31,7 @@ class AdminSettingsScreen extends ConsumerStatefulWidget {
 
 class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   final Set<String> _updatingCities = <String>{};
+  String _cityQuery = '';
 
   Future<void> _toggleCity(City city, bool nextActive) async {
     if (!nextActive) {
@@ -134,7 +136,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   subtitle: const Text(
-                    'Şehir keşif akışı, etkinlikler ve kaydedilenler',
+                    'Şehir keşif akışı, etkinlikler ve topluluk duyuruları',
                   ),
                   trailing: const Icon(Icons.swap_horiz_rounded),
                   onTap: () => ref
@@ -154,14 +156,14 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                       radius: 20,
                     ),
                     title: const Text(
-                      'Locale Kurumsal\'a Geç',
+                      'Locale Topluluk\'a Geç',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                       ),
                     ),
                     subtitle: Text(
-                      '${myBusiness.name} • İlan ve mağaza paneli',
+                      '${myBusiness.name} • Etkinlik, duyuru ve üye paneli',
                       style: const TextStyle(color: Colors.white70),
                     ),
                     trailing: const Icon(
@@ -175,10 +177,10 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 ),
               ],
 
-              // 2. Şehir Aktivasyonu
+              // 2. Şehir Aktivasyonu (81 İl)
               const SizedBox(height: 22),
               Text(
-                'Şehir Yönetimi',
+                'Şehir Yönetimi (81 İl)',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -188,6 +190,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 'Aktif şehirler keşif ekranında açılır; pasif şehirler "Yakında" rozetiyle görünür.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                onChanged: (v) => setState(() => _cityQuery = v),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search_rounded, size: 20),
+                  hintText: 'İl adı veya plaka kodu ara (örn. 17, İzmir)...',
+                  isDense: true,
                 ),
               ),
               const SizedBox(height: 10),
@@ -201,37 +212,70 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                 error: (_, _) => ErrorStateView(
                   onRetry: () => ref.invalidate(citiesListProvider),
                 ),
-                data: (cities) => Card(
-                  child: Column(
-                    children: [
-                      for (int i = 0; i < cities.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        SwitchListTile(
-                          secondary: Icon(
-                            cities[i].isActive
-                                ? Icons.location_city_rounded
-                                : Icons.lock_clock_outlined,
-                            color: cities[i].isActive
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                          title: Text(
-                            cities[i].name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            '${cities[i].districts.length} ilçe • '
-                            '${cities[i].isActive ? 'Yayında' : 'Yakında (Pasif)'}',
-                          ),
-                          value: cities[i].isActive,
-                          onChanged: _updatingCities.contains(cities[i].id)
-                              ? null
-                              : (val) => _toggleCity(cities[i], val),
+                data: (cities) {
+                  final q = GeoUtils.normalizeTr(_cityQuery.trim());
+                  final filtered = q.isEmpty
+                      ? cities
+                      : cities.where((c) {
+                          return GeoUtils.normalizeTr(c.name).contains(q) ||
+                              c.plateLabel.contains(q) ||
+                              (c.plateCode?.toString() == q);
+                        }).toList();
+
+                  if (filtered.isEmpty) {
+                    return const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Center(
+                          child: Text('Aramanızla eşleşen şehir bulunamadı.'),
                         ),
+                      ),
+                    );
+                  }
+
+                  return Card(
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < filtered.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          SwitchListTile(
+                            secondary: CircleAvatar(
+                              radius: 16,
+                              backgroundColor: filtered[i].isActive
+                                  ? theme.colorScheme.primaryContainer
+                                  : theme.colorScheme.surfaceContainerHighest,
+                              child: Text(
+                                filtered[i].plateLabel.isNotEmpty
+                                    ? filtered[i].plateLabel
+                                    : filtered[i].name.substring(0, 1),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: filtered[i].isActive
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              filtered[i].name,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              '${filtered[i].districts.length} ilçe • '
+                              '${filtered[i].isActive ? 'Yayında' : 'Yakında (Pasif)'}',
+                            ),
+                            value: filtered[i].isActive,
+                            onChanged: _updatingCities.contains(filtered[i].id)
+                                ? null
+                                : (val) => _toggleCity(filtered[i], val),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
 
               // 3. Yönetici Oturum Bilgisi

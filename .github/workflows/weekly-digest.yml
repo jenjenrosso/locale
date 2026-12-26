@@ -1,4 +1,4 @@
-name: Haftalık Şehir Özeti Bildirimi
+name: Haftalık 81 İl Şehir Özeti Bildirimi
 
 on:
   schedule:
@@ -25,7 +25,7 @@ jobs:
       - name: Bağımlılıkları kur
         run: pip install --no-cache-dir requests
 
-      - name: Haftalık Çanakkale özetini hazırla / gönder
+      - name: Haftalık 81 İl etkinlik & duyuru özetini hazırla / gönder
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

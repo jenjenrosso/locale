@@ -50,14 +50,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen>
   @override
   Widget build(BuildContext context) {
     final selectedCity = ref.watch(selectedCityProvider);
-    final selectedCityId = ref.watch(selectedCityIdProvider);
     final viewMode = ref.watch(discoverViewModeProvider);
     final theme = Theme.of(context);
 
-    final cityLabel = selectedCity?.name ??
-        (selectedCityId == 'canakkale'
-            ? 'Çanakkale'
-            : (selectedCityId ?? 'Şehir Seç'));
+    final cityLabel = selectedCity?.name ?? 'Şehir Seç';
     final isMapMode = viewMode == DiscoverViewMode.map;
 
     return Scaffold(
@@ -231,7 +227,7 @@ class _FeedTabBodyState extends ConsumerState<_FeedTabBody>
     if (user == null) {
       showAuthSheet(
         context,
-        message: 'Kurumsal başvuru için önce giriş yapmalısın.',
+        message: 'Topluluk hesabı başvurusu için önce giriş yapmalısın.',
       );
       return;
     }
@@ -439,7 +435,7 @@ class _FeedSearchBarState extends ConsumerState<_FeedSearchBar> {
         onChanged: _onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          hintText: 'Kampanya, etkinlik, duyuru veya topluluk ara...',
+          hintText: 'Etkinlik, konser, tiyatro, duyuru veya topluluk ara...',
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
           suffixIcon: _controller.text.isNotEmpty
               ? IconButton(

@@ -190,7 +190,7 @@ class _PendingBusinessesTab extends ConsumerWidget {
                   EmptyStateView(
                     icon: Icons.verified_outlined,
                     title: 'Bekleyen başvuru yok',
-                    subtitle: 'Tüm kurumsal hesap başvuruları incelendi.',
+                    subtitle: 'Tüm topluluk hesabı başvuruları incelendi.',
                   ),
                 ],
               ),

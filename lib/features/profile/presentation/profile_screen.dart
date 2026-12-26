@@ -38,10 +38,7 @@ class ProfileScreen extends ConsumerWidget {
     final packageInfo = ref.watch(_packageInfoProvider).asData?.value;
 
     final theme = Theme.of(context);
-    final cityName = selectedCity?.name ??
-        (selectedCityId == 'canakkale'
-            ? 'Çanakkale'
-            : (selectedCityId ?? 'Seçilmedi'));
+    final cityName = selectedCity?.name ?? 'Seçilmedi';
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.navProfile)),
@@ -51,6 +48,7 @@ class ProfileScreen extends ConsumerWidget {
           ref.invalidate(myBusinessProvider);
           ref.invalidate(savedPostIdsProvider);
           ref.invalidate(savedFeedPostsProvider);
+          ref.invalidate(myCommunityMembershipsProvider);
         },
         child: ResponsiveCenter(
           child: ListView(
@@ -114,7 +112,7 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                       ),
                       subtitle: const Text(
-                        'Canlı analizler, moderasyon, içerik ve şehir yönetimi',
+                        'Canlı analizler, moderasyon, içerik ve 81 il yönetimi',
                         style: TextStyle(color: Colors.white70),
                       ),
                       trailing: const Icon(
@@ -129,43 +127,8 @@ class ProfileScreen extends ConsumerWidget {
                 ],
               ],
 
-              // 1.5 Mekânda QR Okut & Puanla
+              // 1.5 Kayıtlı Topluluklar & Üyeliklerim
               const SizedBox(height: 14),
-              Card(
-                color: const Color(0xFFFDF2F2),
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: BorderSide(
-                    color: AppTheme.brandCrimson.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: AppTheme.brandCrimson,
-                    child: const Icon(
-                      Icons.qr_code_scanner_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  title: const Text(
-                    'Mekânda QR Okut & Puanla',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  subtitle: const Text(
-                    'Bulunduğun işletmenin Locale QR kodunu okutarak puan ver',
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.brandCrimson,
-                  ),
-                  onTap: () => context.push('/qr-scan'),
-                ),
-              ),
-
-              // 1.6 Kayıtlı Topluluklar & Üyeliklerim
-              const SizedBox(height: 12),
               Builder(
                 builder: (context) {
                   final memberships = ref
@@ -596,7 +559,7 @@ class _BusinessActionCard extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: Icon(
-                Icons.storefront_outlined,
+                Icons.groups_2_outlined,
                 color: theme.colorScheme.primary,
               ),
               title: const Text(
@@ -604,7 +567,7 @@ class _BusinessActionCard extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: const Text(
-                'İşletme, kurum veya kulüp adına ücretsiz ilan yayınla',
+                'Etkinlik grubu, kulüp veya topluluk adına ücretsiz paylaşım yap',
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: onTapApplyOrPending,
@@ -623,14 +586,14 @@ class _BusinessActionCard extends StatelessWidget {
                 radius: 20,
               ),
               title: const Text(
-                'Locale Kurumsal\'a Geç',
+                'Locale Topluluk\'a Geç',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
               ),
               subtitle: Text(
-                '${business.name} • İlan ve mağaza panelini aç',
+                '${business.name} • Etkinlik, duyuru ve üye yönetimi',
                 style: const TextStyle(color: Colors.white70),
               ),
               trailing: const Icon(

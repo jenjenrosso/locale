@@ -1,5 +1,5 @@
 name: locale
-description: "Şehir bazlı yerel kampanya, etkinlik ve iş ilanları keşif uygulaması"
+description: "Türkiye'nin 81 ilindeki şehir etkinlikleri ve topluluk/etkinlik grupları platformu"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -60,6 +60,7 @@ dependencies:
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   geolocator: ^14.2.0
+  http: ^1.6.0
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
 

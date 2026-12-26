@@ -1,4 +1,4 @@
-name: Aylık Şehir Noktaları (Belediye Açık Veri) Senkronizasyonu
+name: Aylık 81 İl Statik Harita POI Paketleri (OSM CDN)
 
 on:
   schedule:
@@ -6,14 +6,18 @@ on:
     - cron: "0 4 1 * *"
   workflow_dispatch:
     inputs:
-      push_supabase:
-        description: "Supabase city_pois tablosuna yaz (003_city_pois.sql uygulanmış olmalı)"
+      cities:
+        description: "Şehir slug, virgüllü liste veya 'all-active' (81 il)"
         required: false
-        default: false
+        default: "all-active"
+      publish_cdn:
+        description: "Üretilen pois/{city}.json paketlerini gh-pages/pois/ CDN'e yayınla"
+        required: false
+        default: true
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: sync-city-pois
@@ -22,7 +26,7 @@ concurrency:
 jobs:
   sync-pois:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
@@ -35,13 +39,31 @@ jobs:
       - name: Bağımlılıkları kur
         run: pip install --no-cache-dir requests
 
-      - name: Çanakkale Açık Veri noktalarını senkronize et
+      - name: Statik şehir POI JSON paketlerini üret
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          ARGS="--output /tmp/canakkale_pois.json"
-          if [ "${{ inputs.push_supabase }}" = "true" ]; then
-            ARGS="$ARGS --push-supabase"
+          CITIES="${{ github.event.inputs.cities || 'all-active' }}"
+          python scripts/sync_city_pois.py \
+            --build-osm-packs \
+            --city "$CITIES" \
+            --out-dir /tmp/pois_out
+
+      - name: Paketleri gh-pages/pois/ CDN dizinine yayınla
+        if: ${{ github.event_name == 'schedule' || github.event.inputs.publish_cdn == 'true' }}
+        run: |
+          git fetch origin gh-pages
+          git worktree add /tmp/gh-pages-wt origin/gh-pages
+          mkdir -p /tmp/gh-pages-wt/pois
+          cp -f /tmp/pois_out/*.json /tmp/gh-pages-wt/pois/
+          cd /tmp/gh-pages-wt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pois/
+          if git diff --cached --quiet; then
+            echo "POI paketlerinde değişiklik yok."
+          else
+            git commit -m "chore(pois): 81 il statik harita POI paketleri güncellendi"
+            git push origin HEAD:gh-pages
           fi
-          python scripts/sync_city_pois.py $ARGS

@@ -36,7 +36,7 @@ class _BusinessApplicationScreenState
   final _addressController = TextEditingController();
   final _descriptionController = TextEditingController();
 
-  BusinessCategory _category = BusinessCategory.kafe;
+  BusinessCategory _category = BusinessCategory.topluluk;
   MembershipMode _membershipMode = MembershipMode.open;
   String? _selectedDistrict;
   bool _sameAsPhone = true;
@@ -74,7 +74,10 @@ class _BusinessApplicationScreenState
       _instagramController.text = existing.instagramHandle ?? '';
       _addressController.text = existing.address ?? '';
       _descriptionController.text = existing.description;
-      _category = existing.categoryEnum;
+      final existingCat = existing.categoryEnum;
+      _category = BusinessCategory.activeCommunityCategories.contains(existingCat)
+          ? existingCat
+          : BusinessCategory.topluluk;
       _membershipMode = existing.membershipModeEnum;
       _selectedDistrict = districts.contains(existing.district)
           ? existing.district
@@ -183,7 +186,7 @@ class _BusinessApplicationScreenState
 
       if (existing?.isApproved ?? false) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Kurumsal profil bilgileri güncellendi.')),
+          const SnackBar(content: Text('Topluluk profil bilgileri güncellendi.')),
         );
         context.pop();
       } else {
@@ -191,7 +194,7 @@ class _BusinessApplicationScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Başvurun alındı! Onaylandığında ilan yayınlayabilirsin.',
+              'Başvurun alındı! Onaylandığında etkinlik ve duyuru yayınlayabilirsin.',
             ),
           ),
         );
@@ -210,30 +213,19 @@ class _BusinessApplicationScreenState
   Widget build(BuildContext context) {
     final myBusinessAsync = ref.watch(myBusinessProvider);
     final selectedCity = ref.watch(selectedCityProvider);
-    final selectedCityId = ref.watch(selectedCityIdProvider) ?? 'canakkale';
-    final districts = selectedCity?.districts ??
-        const [
-          'Merkez',
-          'Kepez',
-          'Biga',
-          'Gelibolu',
-          'Çan',
-          'Ezine',
-          'Ayvacık',
-          'Bozcaada',
-          'Gökçeada',
-          'Bayramiç',
-          'Lapseki',
-          'Yenice',
-          'Eceabat',
-        ];
+    final selectedCityId = selectedCity?.id ??
+        ref.watch(selectedCityIdProvider) ??
+        'istanbul';
+    final districts = (selectedCity != null && selectedCity.districts.isNotEmpty)
+        ? selectedCity.districts
+        : const ['Merkez'];
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
           widget.isEditProfileMode
-              ? 'Kurumsal Profili Düzenle'
-              : 'Kurumsal Hesap Başvurusu',
+              ? 'Topluluk Profilini Düzenle'
+              : 'Topluluk / Grup Başvurusu',
         ),
       ),
       body: myBusinessAsync.when(
@@ -372,12 +364,12 @@ class _BusinessApplicationScreenState
                   enabled: !_submitting,
                   maxLength: 60,
                   decoration: const InputDecoration(
-                    labelText: 'İşletme / Kurum / Kulüp Adı *',
-                    hintText: 'Örn. Kordon Kavurma & Kahve',
+                    labelText: 'Topluluk / Etkinlik Grubu Adı *',
+                    hintText: 'Örn. Pilates & Doğa Topluluğu',
                   ),
                   validator: (v) => Validators.requiredText(
                     v,
-                    fieldName: 'Kurum adı',
+                    fieldName: 'Topluluk adı',
                     minLength: 2,
                     maxLength: 60,
                   ),
@@ -385,10 +377,13 @@ class _BusinessApplicationScreenState
                 const SizedBox(height: 12),
 
                 DropdownButtonFormField<BusinessCategory>(
-                  initialValue: _category,
+                  initialValue: BusinessCategory.activeCommunityCategories
+                          .contains(_category)
+                      ? _category
+                      : BusinessCategory.topluluk,
                   decoration: const InputDecoration(labelText: 'Kategori *'),
                   items: [
-                    for (final c in BusinessCategory.values)
+                    for (final c in BusinessCategory.activeCommunityCategories)
                       DropdownMenuItem(
                         value: c,
                         child: Row(
@@ -467,7 +462,7 @@ class _BusinessApplicationScreenState
                       ? _selectedDistrict
                       : districts.first,
                   decoration: InputDecoration(
-                    labelText: 'İlçe (${selectedCity?.name ?? 'Çanakkale'}) *',
+                    labelText: 'İlçe (${selectedCity?.name ?? 'Şehir'}) *',
                   ),
                   items: [
                     for (final d in districts)
@@ -484,7 +479,7 @@ class _BusinessApplicationScreenState
                   enabled: !_submitting,
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
-                    labelText: 'Telefon Numarası *',
+                    labelText: 'İletişim Telefonu *',
                     hintText: '0555 123 45 67',
                     prefixIcon: Icon(Icons.call_outlined),
                   ),
@@ -522,7 +517,7 @@ class _BusinessApplicationScreenState
                   enabled: !_submitting,
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
-                    labelText: 'Google Haritalar Linki (İsteğe Bağlı)',
+                    labelText: 'Buluşma / Mekan Harita Linki (İsteğe Bağlı)',
                     hintText: 'https://maps.google.com/?q=...',
                     prefixIcon: Icon(Icons.map_outlined),
                   ),
@@ -539,7 +534,7 @@ class _BusinessApplicationScreenState
                   maxLength: 40,
                   decoration: const InputDecoration(
                     labelText: 'Instagram Kullanıcı Adı (İsteğe Bağlı)',
-                    hintText: 'ornek_isletme',
+                    hintText: 'ornek_topluluk',
                     prefixText: '@',
                   ),
                 ),
@@ -551,7 +546,7 @@ class _BusinessApplicationScreenState
                   maxLength: 250,
                   maxLines: 2,
                   decoration: const InputDecoration(
-                    labelText: 'Açık Adres (İsteğe Bağlı)',
+                    labelText: 'Buluşma Noktası / Adres (İsteğe Bağlı)',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -563,7 +558,8 @@ class _BusinessApplicationScreenState
                   maxLines: 3,
                   decoration: const InputDecoration(
                     labelText: 'Kısa Tanıtım (İsteğe Bağlı)',
-                    hintText: 'İşletmeniz, çalışma saatleriniz veya faaliyetiniz hakkında kısa bilgi...',
+                    hintText:
+                        'Topluluğunuzun faaliyetleri, buluşma günleri ve katılım bilgileri hakkında kısa bilgi...',
                   ),
                   validator: (v) => Validators.optionalText(
                     v,
@@ -680,8 +676,8 @@ class _PendingStatusView extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '"${business.name}" için kurumsal hesap başvurunuz alındı. '
-                  'Onaylandığında ilan yayınlayabilirsiniz (genellikle 24 saat içinde).',
+                  '"${business.name}" için topluluk hesabı başvurunuz alındı. '
+                  'Onaylandığında etkinlik ve duyuru yayınlayabilirsiniz (genellikle 24 saat içinde).',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -742,7 +738,7 @@ class _ApprovedInfoView extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Kurumsal hesabın aktif. İşletme panelinden hemen ilan yayınlayabilirsin.',
+                  'Topluluk hesabın aktif. Topluluk panelinden hemen etkinlik ve duyuru yayınlayabilirsin.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -751,7 +747,7 @@ class _ApprovedInfoView extends StatelessWidget {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: onOpenDashboard,
-                  child: const Text('İşletme Paneline Git'),
+                  child: const Text('Topluluk Paneline Git'),
                 ),
               ],
             ),

@@ -351,12 +351,12 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
                     const SizedBox(height: 18),
                   ],
 
-                  // 4. Kurum / İşletme Kategorisi
+                  // 4. Topluluk / Etkinlik Grubu Kategorisi
                   _SectionTitle(
-                    icon: Icons.category_outlined,
+                    icon: Icons.groups_outlined,
                     title: widget.postType == PostType.event
-                        ? 'Düzenleyen / Mekân Kategorisi'
-                        : 'Kategori',
+                        ? 'Düzenleyen / Topluluk Türü'
+                        : 'Topluluk Türü',
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -369,7 +369,8 @@ class _FeedFilterSheetState extends ConsumerState<_FeedFilterSheet> {
                         onSelected: (_) =>
                             setState(() => _businessCategory = null),
                       ),
-                      for (final cat in BusinessCategory.values)
+                      for (final cat
+                          in BusinessCategory.activeCommunityCategories)
                         ChoiceChip(
                           avatar: Icon(cat.icon, size: 16),
                           label: Text(cat.label),

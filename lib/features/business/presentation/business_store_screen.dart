@@ -17,12 +17,12 @@ import '../domain/community_member.dart';
 import 'business_providers.dart';
 import 'post_editor_screen.dart';
 
-/// Locale Kurumsal modundaki zenginleştirilmiş "Mağazam" ekranı:
-/// - Kurumsal kimlik & önizleme / düzenleme
-/// - Profil doluluk ve kalite skoru (eksik alan rehberi)
-/// - Doğrulanmış QR afişi & Topluluk üyeleri / katılım talebi yönetimi
-/// - Hızlı ilan şablonları (Kampanya / Etkinlik / Duyuru)
-/// - Toplam performans, iletişim kanalı dağılımı ve en çok ilgi gören ilan
+/// Locale Topluluk modundaki "Topluluğum" yönetim ekranı:
+/// - Topluluk kimliği, önizleme ve profil düzenleme
+/// - Profil doluluk ve kalite skoru
+/// - Topluluk üyeleri, katılım kuralı ve onay talepleri yönetimi
+/// - Hızlı paylaşım şablonları (Etkinlik / Duyuru)
+/// - Toplam performans, etkileşim kanalı dağılımı ve en çok ilgi gören paylaşım
 /// - Arayüz geçişleri (Locale Bireysel / Locale Yönetici)
 class BusinessStoreScreen extends ConsumerWidget {
   const BusinessStoreScreen({super.key});
@@ -34,7 +34,7 @@ class BusinessStoreScreen extends ConsumerWidget {
     final profileAsync = ref.watch(userProfileProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Mağazam')),
+      appBar: AppBar(title: const Text('Topluluğum')),
       body: businessAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => ErrorStateView(
@@ -87,7 +87,7 @@ class BusinessStoreScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
                 children: [
-                  // 1. Kurumsal Kimlik Kartı
+                  // 1. Topluluk Kimlik Kartı
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(18),
@@ -150,7 +150,7 @@ class BusinessStoreScreen extends ConsumerWidget {
                                     Icons.visibility_outlined,
                                     size: 18,
                                   ),
-                                  label: const Text('Müşteri Gözü'),
+                                  label: const Text('Üye Gözü'),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -179,67 +179,14 @@ class BusinessStoreScreen extends ConsumerWidget {
                     onEdit: () => context.push('/business-apply?edit=1'),
                   ),
 
-                  // 2.5 Doğrulanmış QR Puanlama Afişi
-                  const SizedBox(height: 14),
-                  Card(
-                    color: const Color(0xFFFDF2F2),
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(
-                        color: AppTheme.brandCrimson.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      leading: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.brandCrimson,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.qr_code_2_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                      title: Row(
-                        children: [
-                          const Text(
-                            'QR Puanlama Afişim',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(width: 8),
-                          StatusPill(
-                            label:
-                                '${ref.watch(myBusinessCheckinCountProvider).asData?.value ?? 0} QR ziyaret',
-                            backgroundColor: Colors.white,
-                            foregroundColor: AppTheme.brandCrimson,
-                          ),
-                        ],
-                      ),
-                      subtitle: const Text(
-                        'Kasana/masana asabileceğin hazır Locale QR afişini indir ve yazdır',
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTheme.brandCrimson,
-                      ),
-                      onTap: () => context.push('/business-qr'),
-                    ),
-                  ),
-
-                  // 2.6 Topluluk Üyeleri, Katılım Kuralı & Onay Talepleri
+                  // 2.5 Topluluk Üyeleri, Katılım Kuralı & Onay Talepleri
                   const SizedBox(height: 14),
                   _CommunityMembershipManagementCard(business: business),
 
-                  // 3. Hızlı İlan Şablonları
+                  // 3. Hızlı Paylaşım Şablonları
                   const SizedBox(height: 18),
                   Text(
-                    'Hızlı İlan Yayınla',
+                    'Hızlı Paylaşım',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -348,7 +295,7 @@ class BusinessStoreScreen extends ConsumerWidget {
                           ),
                         ),
                         title: Text(
-                          'En Çok İlgi Gören İlanın',
+                          'En Çok İlgi Gören Paylaşımın',
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w700,
@@ -394,7 +341,7 @@ class BusinessStoreScreen extends ConsumerWidget {
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                       subtitle: const Text(
-                        'Şehirdeki kampanya, etkinlik ve iş ilanlarını keşfet',
+                        'Şehirdeki etkinlikleri, duyuruları ve toplulukları keşfet',
                       ),
                       trailing: const Icon(Icons.swap_horiz_rounded),
                       onTap: () => ref
@@ -530,7 +477,7 @@ class _ProfileCompletenessCard extends StatelessWidget {
             const SizedBox(height: 10),
             if (missing.isEmpty)
               Text(
-                'Harika! Kurumsal profilin eksiksiz, kullanıcılar sana tüm kanallardan ulaşabiliyor.',
+                'Harika! Topluluk profilin eksiksiz, üyeler sana tüm kanallardan ulaşabiliyor.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: const Color(0xFF0F7A43),
                   fontWeight: FontWeight.w600,

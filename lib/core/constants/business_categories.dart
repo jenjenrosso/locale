@@ -2,24 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 /// Kurumsal hesap kategorileri (veritabanındaki check constraint ile birebir).
 enum BusinessCategory {
-  kafe('kafe', 'Kafe', Icons.coffee_outlined),
-  restoran('restoran', 'Restoran', Icons.restaurant_outlined),
-  magaza('magaza', 'Mağaza', Icons.storefront_outlined),
-  etkinlikMekani(
-    'etkinlik_mekani',
-    'Etkinlik Mekânı',
-    Icons.theater_comedy_outlined,
-  ),
-  sporSalonu('spor_salonu', 'Spor Salonu', Icons.fitness_center_outlined),
-  topluluk('topluluk', 'Topluluk / Kulüp', Icons.groups_2_outlined),
-  kurum('kurum', 'Kurum / Belediye', Icons.account_balance_outlined),
+  topluluk('topluluk', 'Etkinlik Grubu / Topluluk', Icons.groups_2_outlined),
+  sporSalonu('spor_salonu', 'Spor / Doğa / Pilates', Icons.fitness_center_outlined),
   universiteKulubu(
     'universite_kulubu',
     'Üniversite Kulübü',
     Icons.school_outlined,
   ),
   stk('stk', 'Dernek / STK', Icons.volunteer_activism_outlined),
-  diger('diger', 'Diğer', Icons.business_outlined);
+  etkinlikMekani(
+    'etkinlik_mekani',
+    'Etkinlik Mekânı / Sahne',
+    Icons.theater_comedy_outlined,
+  ),
+  kurum('kurum', 'Kurum / Belediye', Icons.account_balance_outlined),
+  // Aşağıdaki eski ticari kategoriler yalnızca geriye dönük veritabanı uyumluluğu içindir.
+  kafe('kafe', 'Kafe', Icons.coffee_outlined),
+  restoran('restoran', 'Restoran', Icons.restaurant_outlined),
+  magaza('magaza', 'Mağaza', Icons.storefront_outlined),
+  diger('diger', 'Diğer', Icons.groups_outlined);
 
   const BusinessCategory(this.value, this.label, this.icon);
 
@@ -27,25 +28,29 @@ enum BusinessCategory {
   final String label;
   final IconData icon;
 
-  /// Topluluk dizininde öncelikli olarak öne çıkan topluluk/kulüp/kurum kategorileri.
-  bool get isCommunityLike =>
-      this == BusinessCategory.topluluk ||
-      this == BusinessCategory.universiteKulubu ||
-      this == BusinessCategory.stk ||
-      this == BusinessCategory.sporSalonu ||
-      this == BusinessCategory.kurum;
+  /// Aktif arayüzde başvuru ve filtreleme için gösterilen topluluk / etkinlik grubu kategorileri.
+  static const List<BusinessCategory> activeCommunityCategories = [
+    BusinessCategory.topluluk,
+    BusinessCategory.sporSalonu,
+    BusinessCategory.universiteKulubu,
+    BusinessCategory.stk,
+    BusinessCategory.etkinlikMekani,
+    BusinessCategory.kurum,
+  ];
+
+  /// Topluluk dizininde öne çıkan etkinlik grubu / topluluk kategorileri.
+  bool get isCommunityLike => activeCommunityCategories.contains(this);
 
   static BusinessCategory fromValue(String? value) {
     return BusinessCategory.values.firstWhere(
       (c) => c.value == value,
-      orElse: () => BusinessCategory.diger,
+      orElse: () => BusinessCategory.topluluk,
     );
   }
 }
 
 /// İlan ve içerik türleri.
 enum PostType {
-  campaign('campaign', 'Kampanyalar', 'Kampanya', Icons.local_offer_outlined),
   event('event', 'Etkinlikler', 'Etkinlik', Icons.event_outlined),
   announcement(
     'announcement',
@@ -53,6 +58,8 @@ enum PostType {
     'Duyuru',
     Icons.campaign_outlined,
   ),
+  // Geriye dönük veritabanı uyumluluğu için korunur, aktif UI'da gösterilmez.
+  campaign('campaign', 'Kampanyalar', 'Kampanya', Icons.local_offer_outlined),
   job('job', 'İş İlanları', 'İş İlanı', Icons.work_outline);
 
   const PostType(this.value, this.tabLabel, this.singularLabel, this.icon);
@@ -62,10 +69,9 @@ enum PostType {
   final String singularLabel;
   final IconData icon;
 
-  /// Aktif kullanıcı arayüzündeki sekme sırası:
-  /// Solda Kampanyalar, ortada Etkinlikler, en sağda Duyurular (`job` geriye dönük korunur).
+  /// Aktif kullanıcı arayüzündeki sekmeler:
+  /// Solda Etkinlikler, sağda Duyurular.
   static const List<PostType> activeUiTypes = [
-    PostType.campaign,
     PostType.event,
     PostType.announcement,
   ];
@@ -73,7 +79,7 @@ enum PostType {
   static PostType fromValue(String? value) {
     return PostType.values.firstWhere(
       (t) => t.value == value,
-      orElse: () => PostType.campaign,
+      orElse: () => PostType.event,
     );
   }
 }

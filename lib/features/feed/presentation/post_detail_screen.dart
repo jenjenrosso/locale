@@ -166,9 +166,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             appBar: AppBar(),
             body: EmptyStateView(
               icon: Icons.event_busy_rounded,
-              title: 'Bu ilan artık yayında değil',
+              title: 'Bu paylaşım artık yayında değil',
               subtitle:
-                  'İlanın süresi dolmuş veya işletme tarafından yayından kaldırılmış olabilir.',
+                  'Paylaşımın süresi dolmuş veya topluluk yöneticisi tarafından yayından kaldırılmış olabilir.',
               actionLabel: 'Keşfet\'e Dön',
               onAction: () => context.go('/'),
             ),
@@ -352,7 +352,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       ],
                       const SizedBox(height: 22),
                       Text(
-                        'Yayınlayan Kurum / İşletme',
+                        'Yayınlayan Topluluk / Düzenleyici',
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                           color: theme.colorScheme.onSurfaceVariant,

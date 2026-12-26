@@ -15,16 +15,15 @@ import '../domain/business.dart';
 import 'business_providers.dart';
 
 enum _DirectoryFilter {
-  communities('Topluluk & Kulüpler'),
-  mine('Üyeliklerim'),
-  all('Tüm Kurumlar');
+  communities('Tüm Topluluklar'),
+  mine('Üyeliklerim');
 
   const _DirectoryFilter(this.label);
   final String label;
 }
 
-/// Seçili şehirdeki kayıtlı toplulukları listeleyen, tek tıkla katılım veya
-/// yönetici onaylı katılım talebi gönderilebilen dizin ekranı.
+/// Seçili şehirdeki kayıtlı topluluk ve etkinlik gruplarını listeleyen,
+/// tek tıkla katılım veya yönetici onaylı katılım talebi gönderilebilen dizin ekranı.
 class CommunitiesDirectoryScreen extends ConsumerStatefulWidget {
   const CommunitiesDirectoryScreen({super.key, this.initialOnlyMine = false});
 
@@ -139,12 +138,12 @@ class _CommunitiesDirectoryScreenState
   ) {
     final q = _query.trim().toLowerCase();
     return all.where((b) {
+      if (!b.categoryEnum.isCommunityLike) return false;
       final status = memberships[b.id] ?? CommunityMembershipStatus.none;
       final tabMatch = switch (_filter) {
-        _DirectoryFilter.communities => b.categoryEnum.isCommunityLike,
+        _DirectoryFilter.communities => true,
         _DirectoryFilter.mine => status == CommunityMembershipStatus.active ||
             status == CommunityMembershipStatus.pending,
-        _DirectoryFilter.all => true,
       };
       if (!tabMatch) return false;
       if (q.isEmpty) return true;
@@ -207,7 +206,7 @@ class _CommunitiesDirectoryScreenState
                       onChanged: (v) => setState(() => _query = v),
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search_rounded, size: 20),
-                        hintText: 'Topluluk, kulüp, spor veya ilçe ara...',
+                        hintText: 'Topluluk, etkinlik grubu, kulüp veya ilçe ara...',
                         isDense: true,
                       ),
                     ),
@@ -252,24 +251,12 @@ class _CommunitiesDirectoryScreenState
                                         _filter = _DirectoryFilter.communities,
                                   ),
                                 )
-                              else if (_filter == _DirectoryFilter.communities &&
-                                  allBusinesses.isNotEmpty)
-                                EmptyStateView(
-                                  icon: Icons.groups_2_outlined,
-                                  title: 'Bu filtrede topluluk bulunamadı',
-                                  subtitle:
-                                      'Şehirdeki diğer onaylı kurum ve işletmelere de göz atabilirsin.',
-                                  actionLabel: 'Tüm Kurumları Göster',
-                                  onAction: () => setState(
-                                    () => _filter = _DirectoryFilter.all,
-                                  ),
-                                )
                               else
                                 EmptyStateView(
                                   icon: Icons.groups_2_outlined,
                                   title: 'Kayıtlı topluluk bulunmuyor',
                                   subtitle:
-                                      'Kendi topluluğunu veya kulübünü kaydetmek için kurumsal başvuru yapabilirsin.',
+                                      'Kendi etkinlik grubunu, kulübünü veya topluluğunu kaydetmek için başvuru yapabilirsin.',
                                   actionLabel: 'Topluluk Başvurusu Yap',
                                   onAction: () {
                                     if (ref.read(currentAuthUserProvider) ==

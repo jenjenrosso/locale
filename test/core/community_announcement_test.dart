@@ -1,25 +1,67 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:locale/core/constants/business_categories.dart';
+import 'package:locale/core/utils/geo_utils.dart';
 import 'package:locale/features/business/domain/business.dart';
 import 'package:locale/features/business/domain/business_post.dart';
 import 'package:locale/features/business/domain/community_member.dart';
+import 'package:locale/features/cities/domain/city.dart';
 import 'package:locale/features/feed/domain/feed_post.dart';
 
 void main() {
-  test('Keşfet sekmeleri soldan sağa Kampanyalar · Etkinlikler · Duyurular sırasındadır', () {
+  test('Keşfet sekmeleri yalnızca Etkinlikler · Duyurular (işletme kampanyası yok)', () {
     expect(
       PostType.activeUiTypes,
       const [
-        PostType.campaign,
         PostType.event,
         PostType.announcement,
       ],
     );
     expect(PostType.activeUiTypes.map((e) => e.tabLabel).toList(), [
-      'Kampanyalar',
       'Etkinlikler',
       'Duyurular',
     ]);
+  });
+
+  test('Aktif topluluk kategorileri ticari işletmeleri dışarıda bırakır', () {
+    expect(
+      BusinessCategory.activeCommunityCategories.contains(BusinessCategory.topluluk),
+      isTrue,
+    );
+    expect(
+      BusinessCategory.activeCommunityCategories.contains(BusinessCategory.sporSalonu),
+      isTrue,
+    );
+    expect(
+      BusinessCategory.activeCommunityCategories.contains(BusinessCategory.kafe),
+      isFalse,
+    );
+    expect(
+      BusinessCategory.activeCommunityCategories.contains(BusinessCategory.restoran),
+      isFalse,
+    );
+    expect(
+      BusinessCategory.activeCommunityCategories.contains(BusinessCategory.magaza),
+      isFalse,
+    );
+  });
+
+  test('81 İl City modeli plaka, merkez koordinat ve Türkçe arama normalizasyonunu destekler', () {
+    const izmir = City(
+      id: 'izmir',
+      name: 'İzmir',
+      plateCode: 35,
+      districts: ['Bornova', 'Karşıyaka', 'Konak'],
+      isActive: true,
+      sortOrder: 4,
+      centerLat: 38.4237,
+      centerLng: 27.1428,
+    );
+    expect(izmir.plateLabel, '35');
+    expect(izmir.centerPoint.lat, closeTo(38.4237, 0.0001));
+    expect(izmir.centerPoint.lng, closeTo(27.1428, 0.0001));
+    expect(GeoUtils.normalizeTr('Şanlıurfa'), 'sanliurfa');
+    expect(GeoUtils.normalizeTr('İstanbul'), 'istanbul');
+    expect(GeoUtils.normalizeTr('Çanakkale'), 'canakkale');
   });
 
   test('PostAudience ve FeedPost / BusinessPost hedef kitle yardımcıları doğru çalışır', () {

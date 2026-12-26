@@ -25,9 +25,9 @@ class SavedPostsScreen extends ConsumerWidget {
         child: user == null
             ? EmptyStateView(
                 icon: Icons.bookmark_border_rounded,
-                title: 'Favori ilanlarını burada topla',
+                title: 'Favori etkinlik ve duyurularını topla',
                 subtitle:
-                    'Beğendiğin kampanya, etkinlik ve iş ilanlarını kaybetmemek için giriş yapıp kaydedebilirsin.',
+                    'Beğendiğin şehir etkinliklerini ve topluluk duyurularını kaybetmemek için giriş yapıp kaydedebilirsin.',
                 actionLabel: 'Giriş Yap / Kayıt Ol',
                 onAction: () => showAuthSheet(
                   context,
@@ -64,9 +64,9 @@ class _SignedInSavedList extends ConsumerWidget {
                 const SizedBox(height: 48),
                 EmptyStateView(
                   icon: Icons.bookmark_add_outlined,
-                  title: 'Henüz kaydettiğin ilan yok',
+                  title: 'Henüz kaydettiğin paylaşım yok',
                   subtitle:
-                      'Keşfet akışındaki ilanlarda yer imi simgesine dokunarak beğendiklerini buraya ekleyebilirsin.',
+                      'Keşfet akışındaki etkinlik ve duyurularda yer imi simgesine dokunarak beğendiklerini buraya ekleyebilirsin.',
                   actionLabel: 'Keşfet\'e Göz At',
                   onAction: () => context.go('/'),
                 ),

@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/geo_utils.dart';
 
-/// Şehir haritasında açılıp kapanabilen pratik nokta (POI) katmanları.
+/// Şehir haritasında açılıp kapanabilen pratik nokta (POI) katmanları (81 İl uyumlu).
 enum PoiCategory {
   dutyPharmacy(
     'duty_pharmacy',
@@ -21,20 +23,6 @@ enum PoiCategory {
     'Duraklar',
     Icons.directions_bus_outlined,
     Color(0xFF1E5AA8),
-  ),
-  kentKart(
-    'kent_kart',
-    'Kent Kart Bayileri',
-    'Kent Kart',
-    Icons.credit_card_outlined,
-    Color(0xFF0E7C66),
-  ),
-  smartKiosk(
-    'smart_kiosk',
-    'Akıllı Vezne (Su Yükleme)',
-    'Su / Vezne',
-    Icons.water_drop_outlined,
-    Color(0xFF0284C7),
   ),
   atm(
     'atm',
@@ -78,6 +66,21 @@ enum PoiCategory {
     Icons.local_hospital_outlined,
     Color(0xFFDC2626),
   ),
+  // Opsiyonel belediye açık veri katmanları (verisi olan şehirlerde otomatik çıkar)
+  kentKart(
+    'kent_kart',
+    'Ulaşım Kartı Bayileri',
+    'Ulaşım Kartı',
+    Icons.credit_card_outlined,
+    Color(0xFF0E7C66),
+  ),
+  smartKiosk(
+    'smart_kiosk',
+    'Akıllı Vezne',
+    'Belediye Vezne',
+    Icons.water_drop_outlined,
+    Color(0xFF0284C7),
+  ),
   wifi(
     'wifi',
     'Belediye Wi-Fi',
@@ -118,46 +121,49 @@ enum PoiCategory {
   }
 }
 
-/// Haritada gösterilen tek bir şehir noktası (Belediye, OSM veya Nöbetçi Eczane).
+/// Haritada gösterilen tek bir şehir noktası (Nöbetçi Eczane, OSM veya Belediye).
 class CityPoi {
   const CityPoi({
     required this.id,
     required this.category,
     required this.name,
-    required this.subtitle,
     required this.point,
+    this.subtitle = '',
+    this.sourceName = '',
   });
 
   final String id;
   final PoiCategory category;
   final String name;
-  final String subtitle;
   final GeoPoint point;
+  final String subtitle;
+  final String sourceName;
 
   String get googleMapsUrl =>
       'https://www.google.com/maps/search/?api=1&query=${point.lat},${point.lng}';
 
   static CityPoi? fromJson(Map<String, dynamic> json) {
     final category = PoiCategory.fromValue(json['category'] as String?);
+    final name = (json['name'] as String?)?.trim() ?? '';
     final lat = (json['lat'] as num?)?.toDouble();
     final lng = (json['lng'] as num?)?.toDouble();
-    final name = (json['name'] as String?)?.trim() ?? '';
-    if (category == null || lat == null || lng == null || name.isEmpty) {
+    if (category == null || name.isEmpty || lat == null || lng == null) {
       return null;
     }
     return CityPoi(
-      id: (json['external_id'] as String?) ??
-          (json['id'] as String?) ??
-          name,
+      id: (json['id'] as String?) ??
+          (json['external_id'] as String?) ??
+          '${category.value}_${lat}_$lng',
       category: category,
       name: name,
-      subtitle: (json['subtitle'] as String?)?.trim() ?? '',
       point: GeoPoint(lat, lng),
+      subtitle: (json['subtitle'] as String?)?.trim() ?? '',
+      sourceName: (json['source_name'] as String?)?.trim() ?? '',
     );
   }
 }
 
-/// Bir şehre ait şehir noktaları paketi + kaynak/lisans bilgisi.
+/// Seçili şehir için yüklenen POI paketi (Canlı Supabase + Statik CDN + Yerel Önbellek).
 class CityPoiBundle {
   const CityPoiBundle({
     required this.cityId,
@@ -166,26 +172,27 @@ class CityPoiBundle {
     required this.items,
   });
 
+  static const String _cdnBaseUrl = 'https://jenjenrosso.github.io/locale/pois';
+  static const String _cachePrefix = 'poi_cdn_cache_v1_';
+  static const String _cacheTsPrefix = 'poi_cdn_ts_v1_';
+  static const Duration _cacheTtl = Duration(days: 7);
+
   final String cityId;
   final String sourceName;
   final String sourceLicense;
   final List<CityPoi> items;
 
-  List<CityPoi> byCategory(PoiCategory category) =>
-      items.where((p) => p.category == category).toList();
-
   Set<PoiCategory> get availableCategories =>
       items.map((e) => e.category).toSet();
 
-  /// Verilen koordinata en yakın POI'yi (varsa maxStraightMeters sınırı içinde) bulur.
+  /// Belirli bir kategoride verilen konuma en yakın POI noktasını bulur.
   ({CityPoi poi, TravelEstimate estimate})? findNearest({
     required GeoPoint origin,
     required PoiCategory category,
-    double maxStraightMeters = 2500,
+    double maxStraightMeters = 2000,
   }) {
     CityPoi? best;
-    double bestDist = double.infinity;
-
+    var bestDist = double.infinity;
     for (final poi in items) {
       if (poi.category != category) continue;
       final d = GeoUtils.distanceMeters(origin, poi.point);
@@ -198,59 +205,128 @@ class CityPoiBundle {
     return (poi: best, estimate: GeoUtils.estimateTravel(origin, best.point));
   }
 
-  /// Önce Supabase `city_pois` tablosundaki canlı veriyi (günlük nöbetçi eczane
-  /// dahil) okur; tablo boşsa veya çevrimdışıysa yerel asset paketiyle birleştirir.
+  /// 81 il uyumlu çok katmanlı yükleyici:
+  /// 1) Supabase `city_pois` (günlük nöbetçi eczaneler + varsa şehir belediye verileri)
+  /// 2) Şehir bazlı statik OSM JSON CDN (`/pois/{cityId}.json`, 7 gün yerel önbellekli)
+  /// 3) Çevrimdışı / ilk kurulum yedeği (varsa yerel asset)
   static Future<CityPoiBundle?> loadLiveOrAsset({
     required SupabaseClient client,
     required String cityId,
+    SharedPreferences? prefs,
   }) async {
-    final assetBundle = await loadForCity(cityId);
-    final liveItems = <CityPoi>[];
+    final results = await Future.wait<dynamic>([
+      _fetchLiveSupabasePois(client, cityId),
+      _loadCdnPack(cityId, prefs: prefs),
+      loadForCity(cityId),
+    ]);
 
-    try {
-      final rows = await client
-          .from('city_pois')
-          .select('external_id, category, name, subtitle, lat, lng')
-          .eq('city_id', cityId)
-          .limit(2000);
-      for (final row in rows as List<dynamic>) {
-        if (row is Map) {
-          final poi = CityPoi.fromJson(Map<String, dynamic>.from(row));
-          if (poi != null) liveItems.add(poi);
-        }
-      }
-    } catch (_) {
-      // Tablo henüz uygulanmadıysa veya ağ yoksa sessizce yerel pakete düşülür.
-    }
+    final liveItems = results[0] as List<CityPoi>;
+    final cdnBundle = results[1] as CityPoiBundle?;
+    final assetBundle = results[2] as CityPoiBundle?;
 
-    if (liveItems.isEmpty) return assetBundle;
-    if (assetBundle == null) {
+    final staticBundle = cdnBundle ?? assetBundle;
+    if (liveItems.isEmpty && staticBundle == null) return null;
+    if (liveItems.isEmpty) return staticBundle;
+    if (staticBundle == null) {
+      final hasDuty = liveItems.any((e) => e.category == PoiCategory.dutyPharmacy);
       return CityPoiBundle(
         cityId: cityId,
-        sourceName: 'Çanakkale Belediyesi Açık Veri & OpenStreetMap',
-        sourceLicense: 'Çanakkale Açık Veri Lisansı & ODbL',
+        sourceName: hasDuty
+            ? 'Veri: Eczane Adresi • OpenStreetMap'
+            : 'OpenStreetMap Katkıcıları',
+        sourceLicense: 'CC BY 4.0 & ODbL',
         items: liveItems,
       );
     }
 
-    // Canlıda bulunan kategoriler yerel paketin üzerine yazar; diğerleri yerel paketten gelir.
+    // Canlı Supabase kategorileri (örn. günlük duty_pharmacy) statik paketin üzerine yazar.
     final liveCats = liveItems.map((e) => e.category).toSet();
     final merged = <CityPoi>[
       ...liveItems,
-      ...assetBundle.items.where((e) => !liveCats.contains(e.category)),
+      ...staticBundle.items.where((e) => !liveCats.contains(e.category)),
     ];
+    final hasDuty = merged.any((e) => e.category == PoiCategory.dutyPharmacy);
+    final attribution = hasDuty && !staticBundle.sourceName.contains('Eczane Adresi')
+        ? '${staticBundle.sourceName} • Veri: Eczane Adresi'
+        : staticBundle.sourceName;
+
     return CityPoiBundle(
       cityId: cityId,
-      sourceName: assetBundle.sourceName,
-      sourceLicense: assetBundle.sourceLicense,
+      sourceName: attribution,
+      sourceLicense: staticBundle.sourceLicense,
       items: merged,
     );
   }
 
-  static Future<CityPoiBundle?> loadForCity(String cityId) async {
-    if (cityId != 'canakkale') return null;
+  static Future<List<CityPoi>> _fetchLiveSupabasePois(
+    SupabaseClient client,
+    String cityId,
+  ) async {
     try {
-      final raw = await rootBundle.loadString('assets/data/canakkale_pois.json');
+      final rows = await client
+          .from('city_pois')
+          .select('external_id, category, name, subtitle, lat, lng, source_name')
+          .eq('city_id', cityId)
+          .limit(2000);
+      final out = <CityPoi>[];
+      for (final row in rows as List<dynamic>) {
+        if (row is Map) {
+          final poi = CityPoi.fromJson(Map<String, dynamic>.from(row));
+          if (poi != null) out.add(poi);
+        }
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<CityPoiBundle?> _loadCdnPack(
+    String cityId, {
+    SharedPreferences? prefs,
+  }) async {
+    final cacheKey = '$_cachePrefix$cityId';
+    final tsKey = '$_cacheTsPrefix$cityId';
+
+    // 1. Taze cihaz önbelleği varsa anında dön
+    if (prefs != null) {
+      final cachedRaw = prefs.getString(cacheKey);
+      final cachedTs = prefs.getInt(tsKey) ?? 0;
+      final age = DateTime.now().millisecondsSinceEpoch - cachedTs;
+      if (cachedRaw != null &&
+          cachedRaw.isNotEmpty &&
+          age < _cacheTtl.inMilliseconds) {
+        final parsed = _parseBundleJson(cachedRaw, cityId);
+        if (parsed != null) return parsed;
+      }
+    }
+
+    // 2. Statik CDN'den (/pois/{cityId}.json) indir ve önbellekle
+    try {
+      final uri = Uri.parse('$_cdnBaseUrl/$cityId.json');
+      final resp = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (resp.statusCode == 200 && resp.body.trim().startsWith('{')) {
+        final parsed = _parseBundleJson(resp.body, cityId);
+        if (parsed != null) {
+          if (prefs != null && resp.body.length < 1500000) {
+            await prefs.setString(cacheKey, resp.body);
+            await prefs.setInt(tsKey, DateTime.now().millisecondsSinceEpoch);
+          }
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Ağ hatasında varsa eski önbelleği kullan
+      final stale = prefs?.getString(cacheKey);
+      if (stale != null && stale.isNotEmpty) {
+        return _parseBundleJson(stale, cityId);
+      }
+    }
+    return null;
+  }
+
+  static CityPoiBundle? _parseBundleJson(String raw, String fallbackCityId) {
+    try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final rawItems = (decoded['items'] as List<dynamic>? ?? const []);
       final parsed = <CityPoi>[];
@@ -260,14 +336,25 @@ class CityPoiBundle {
           if (poi != null) parsed.add(poi);
         }
       }
+      if (parsed.isEmpty) return null;
       return CityPoiBundle(
-        cityId: (decoded['city_id'] as String?) ?? cityId,
+        cityId: (decoded['city_id'] as String?) ?? fallbackCityId,
         sourceName: (decoded['source_name'] as String?) ??
-            'Çanakkale Belediyesi Açık Veri & OpenStreetMap',
-        sourceLicense: (decoded['source_license'] as String?) ??
-            'Çanakkale Açık Veri Lisansı & ODbL',
+            'OpenStreetMap Katkıcıları',
+        sourceLicense: (decoded['source_license'] as String?) ?? 'ODbL',
         items: parsed,
       );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Yerel paket yedeği (yalnızca asset mevcutsa kullanılır).
+  static Future<CityPoiBundle?> loadForCity(String cityId) async {
+    if (cityId != 'canakkale') return null;
+    try {
+      final raw = await rootBundle.loadString('assets/data/canakkale_pois.json');
+      return _parseBundleJson(raw, cityId);
     } catch (_) {
       return null;
     }

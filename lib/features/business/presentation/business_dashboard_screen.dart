@@ -10,6 +10,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/widgets/error_state_view.dart';
 import '../../../core/widgets/post_badges.dart';
 import '../../../core/widgets/responsive_center.dart';
+import '../../cities/presentation/cities_providers.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../domain/business.dart';
 import '../domain/business_post.dart';
@@ -22,8 +23,8 @@ class BusinessDashboardScreen extends ConsumerWidget {
     this.embeddedInShell = false,
   });
 
-  /// Kurumsal alt menü içinde gösterildiğinde ortadaki yuvarlak `+` butonu
-  /// yeni ilan eklemeyi üstlendiği için ayrıca FAB gösterilmez.
+  /// Topluluk alt menüsü içinde gösterildiğinde ortadaki yuvarlak `+` butonu
+  /// yeni paylaşım eklemeyi üstlendiği için ayrıca FAB gösterilmez.
   final bool embeddedInShell;
 
   @override
@@ -63,7 +64,7 @@ class BusinessDashboardScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Text(
-                  'KURUMSAL',
+                  'TOPLULUK',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
@@ -77,7 +78,7 @@ class BusinessDashboardScreen extends ConsumerWidget {
           actions: [
             if (!embeddedInShell)
               IconButton(
-                tooltip: 'Kurumsal Profili Düzenle',
+                tooltip: 'Topluluk Profilini Düzenle',
                 onPressed: () => context.push('/business-apply?edit=1'),
                 icon: const Icon(Icons.edit_outlined),
               ),
@@ -94,7 +95,7 @@ class BusinessDashboardScreen extends ConsumerWidget {
             : FloatingActionButton.extended(
                 onPressed: () => context.push('/post-editor'),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Yeni İlan'),
+                label: const Text('Yeni Paylaşım'),
               ),
         body: businessAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -107,10 +108,10 @@ class BusinessDashboardScreen extends ConsumerWidget {
           data: (business) {
             if (business == null || !business.isApproved) {
               return EmptyStateView(
-                icon: Icons.storefront_outlined,
-                title: 'Onaylı kurumsal hesap gerekli',
+                icon: Icons.groups_2_outlined,
+                title: 'Onaylı topluluk hesabı gerekli',
                 subtitle:
-                    'İşletme paneline erişmek için kurumsal başvurunuzun onaylanması gerekir.',
+                    'Topluluk paneline erişmek için başvurunuzun onaylanması gerekir.',
                 actionLabel: 'Başvuru Durumuna Git',
                 onAction: () => context.pushReplacement('/business-apply'),
               );
@@ -447,6 +448,7 @@ class _PostsListTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final selectedCity = ref.watch(selectedCityProvider);
     if (posts.isEmpty) {
       return RefreshIndicator(
         onRefresh: onRefresh,
@@ -459,12 +461,12 @@ class _PostsListTab extends ConsumerWidget {
                   ? Icons.campaign_outlined
                   : Icons.history_rounded,
               title: isActiveTab
-                  ? 'Yayında ilanın yok'
-                  : 'Biten veya kapatılan ilan yok',
+                  ? 'Yayında paylaşımın yok'
+                  : 'Biten veya kapatılan paylaşım yok',
               subtitle: isActiveTab
-                  ? 'Ortadaki + butonuna dokunarak yeni bir kampanya, etkinlik veya iş ilanı yayınla.'
-                  : 'Süresi dolan veya kapattığın ilanlar burada listelenir.',
-              actionLabel: isActiveTab ? 'İlk İlanını Yayınla' : null,
+                  ? 'Ortadaki + butonuna dokunarak yeni bir etkinlik veya topluluk duyurusu yayınla.'
+                  : 'Süresi dolan veya kapattığın paylaşımlar burada listelenir.',
+              actionLabel: isActiveTab ? 'İlk Paylaşımını Yayınla' : null,
               onAction: isActiveTab ? () => context.push('/post-editor') : null,
             ),
           ],
@@ -489,8 +491,8 @@ class _PostsListTab extends ConsumerWidget {
                 ? () => ExternalLauncher.sharePost(
                       title: post.title,
                       businessName: business.name,
-                      cityName: post.cityId == 'canakkale'
-                          ? 'Çanakkale'
+                      cityName: selectedCity?.id == post.cityId
+                          ? selectedCity!.name
                           : post.cityId,
                       district: post.district,
                     )

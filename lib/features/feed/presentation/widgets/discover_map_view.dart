@@ -12,14 +12,13 @@ import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/utils/external_launcher.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../../core/widgets/post_badges.dart';
-import '../../../business/domain/business.dart';
-import '../../../business/presentation/business_providers.dart';
+import '../../../cities/presentation/cities_providers.dart';
 import '../../domain/city_poi.dart';
 import '../../domain/feed_post.dart';
 import '../feed_providers.dart';
 import '../location_providers.dart';
 
-/// Aynı mekândaki (aynı koordinattaki) ilanları tek pin altında gruplar.
+/// Aynı mekândaki (aynı koordinattaki) etkinlikleri tek pin altında gruplar.
 class _VenuePinGroup {
   const _VenuePinGroup({
     required this.point,
@@ -32,10 +31,10 @@ class _VenuePinGroup {
   PostType get primaryType => posts.first.postType;
 }
 
-/// Keşfet ekranının tam etkileşimli Harita Modu:
-/// - Etkinlik + Kampanya + Onaylı Mekân/İşletme pinleri
+/// Keşfet ekranının tam etkileşimli 81 İl Harita Modu:
+/// - Şehir Etkinlikleri pinleri
 /// - Opsiyonel GPS konumu + yürüme/araç mesafe ve süre hesabı
-/// - Çanakkale Belediyesi Açık Veri katmanları (Duraklar, Kent Kart, Wi-Fi, Afet Toplanma)
+/// - Nöbetçi Eczane (81 İl) + Şehir Açık Veri / OSM katmanları (Durak, ATM, Otopark, Şarj vb.)
 class DiscoverMapView extends ConsumerStatefulWidget {
   const DiscoverMapView({
     super.key,
@@ -52,28 +51,34 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
   final _mapController = MapController();
 
   bool _showEvents = true;
-  bool _showCampaigns = true;
-  bool _showBusinesses = true;
   final Set<PoiCategory> _enabledPoiLayers = <PoiCategory>{};
 
-  double _currentZoom = 13.2;
+  double _currentZoom = 12.6;
   LatLngBounds? _visibleBounds;
-  LatLng _currentCenter = GeoUtils.canakkaleCenter.toLatLng();
+  late LatLng _currentCenter;
+  String? _lastCityId;
 
   _VenuePinGroup? _selectedGroup;
   int _selectedGroupIndex = 0;
-  Business? _selectedBusiness;
   CityPoi? _selectedPoi;
   bool _locating = false;
 
+  @override
+  void initState() {
+    super.initState();
+    final selectedCity = ref.read(selectedCityProvider);
+    final userLoc = ref.read(userLocationProvider);
+    final initialPoint =
+        selectedCity?.centerPoint ?? userLoc ?? GeoUtils.turkiyeCenter;
+    _currentCenter = initialPoint.toLatLng();
+    _lastCityId = selectedCity?.id;
+  }
+
   void _clearSelection() {
-    if (_selectedGroup != null ||
-        _selectedBusiness != null ||
-        _selectedPoi != null) {
+    if (_selectedGroup != null || _selectedPoi != null) {
       setState(() {
         _selectedGroup = null;
         _selectedGroupIndex = 0;
-        _selectedBusiness = null;
         _selectedPoi = null;
       });
     }
@@ -95,11 +100,12 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
       return;
     }
 
+    final cityName = ref.read(selectedCityProvider)?.name ?? 'Şehir';
     final msg = switch (result) {
       LocationRequestResult.serviceDisabled =>
         'Konum servisi kapalı. Mesafeleri görmek için cihaz konumunu açabilirsin.',
       LocationRequestResult.permissionDenied =>
-        'Konum izni verilmedi. Haritayı Çanakkale Merkez odaklı kullanmaya devam edebilirsin.',
+        'Konum izni verilmedi. Haritayı $cityName merkez odaklı kullanmaya devam edebilirsin.',
       LocationRequestResult.permissionDeniedForever =>
         'Konum izni kalıcı olarak reddedilmiş. Cihaz ayarlarından Locale için izin verebilirsin.',
       _ => 'Konum şu anda alınamadı, lütfen tekrar dene.',
@@ -130,7 +136,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
 
     final out = <CityPoi>[];
     for (final cat in _enabledPoiLayers) {
-      // 351 durak ve 315 otopark uzak zoom'da ekranı boğmasın; yakınlaşınca görünür.
+      // Yoğun durak ve otopark noktaları uzak zoom'da ekranı boğmasın; yakınlaşınca görünür.
       if (cat.isHighDensity && _currentZoom < 13.8) continue;
 
       final candidates = bundle.items.where((poi) {
@@ -161,34 +167,38 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
 
   @override
   Widget build(BuildContext context) {
+    final selectedCity = ref.watch(selectedCityProvider);
     final eventsAsync = ref.watch(feedListProvider(PostType.event));
-    final campaignsAsync = ref.watch(feedListProvider(PostType.campaign));
-    final businessesAsync = ref.watch(approvedBusinessesByCityProvider);
     final userLoc = ref.watch(userLocationProvider);
     final poisBundle = ref.watch(cityPoisProvider).asData?.value;
     final theme = Theme.of(context);
 
+    // Seçili şehir değiştiğinde haritayı yeni şehrin merkezine taşı.
+    if (selectedCity != null && selectedCity.id != _lastCityId) {
+      _lastCityId = selectedCity.id;
+      final target = selectedCity.centerPoint.toLatLng();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _clearSelection();
+        setState(() {
+          _currentCenter = target;
+          _currentZoom = 12.6;
+        });
+        _mapController.move(target, 12.6);
+      });
+    }
+
     final postsOnMap = <FeedPost>[
       if (_showEvents) ...(eventsAsync.asData?.value.items ?? const <FeedPost>[]),
-      if (_showCampaigns)
-        ...(campaignsAsync.asData?.value.items ?? const <FeedPost>[]),
     ];
     final groups = _groupPosts(postsOnMap);
-    final businessesOnMap = _showBusinesses
-        ? (businessesAsync.asData?.value ?? const <Business>[])
-            .where((b) => b.coordinates != null)
-            .toList()
-        : const <Business>[];
     final visiblePois = _visiblePoisFor(poisBundle);
     final denseZoomHint = _enabledPoiLayers.any((c) => c.isHighDensity) &&
         _currentZoom < 13.8;
-    final hasAnySelection =
-        _selectedGroup != null ||
-        _selectedBusiness != null ||
-        _selectedPoi != null;
+    final hasAnySelection = _selectedGroup != null || _selectedPoi != null;
 
     final markers = <Marker>[
-      // 1. Belediye POI pinleri (alt katman)
+      // 1. Şehir POI / Nöbetçi Eczane pinleri (alt katman)
       for (final poi in visiblePois)
         Marker(
           point: poi.point.toLatLng(),
@@ -199,7 +209,6 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
               setState(() {
                 _selectedGroup = null;
                 _selectedGroupIndex = 0;
-                _selectedBusiness = null;
                 _selectedPoi = poi;
               });
             },
@@ -210,29 +219,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
           ),
         ),
 
-      // 1.5 Onaylı İşletme & Mekân pinleri
-      for (final biz in businessesOnMap)
-        Marker(
-          point: biz.coordinates!.toLatLng(),
-          width: 38,
-          height: 38,
-          child: GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedGroup = null;
-                _selectedGroupIndex = 0;
-                _selectedPoi = null;
-                _selectedBusiness = biz;
-              });
-            },
-            child: _BusinessPinBubble(
-              business: biz,
-              selected: _selectedBusiness?.id == biz.id,
-            ),
-          ),
-        ),
-
-      // 2. Etkinlik & Kampanya pinleri (ana odak katman)
+      // 2. Etkinlik pinleri (ana odak katman)
       for (final group in groups)
         Marker(
           point: group.point.toLatLng(),
@@ -242,7 +229,6 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
             onTap: () {
               setState(() {
                 _selectedPoi = null;
-                _selectedBusiness = null;
                 _selectedGroup = group;
                 _selectedGroupIndex = 0;
               });
@@ -283,9 +269,9 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
         FlutterMap(
           mapController: _mapController,
           options: MapOptions(
-            initialCenter: (userLoc ?? GeoUtils.canakkaleCenter).toLatLng(),
+            initialCenter: _currentCenter,
             initialZoom: _currentZoom,
-            minZoom: 9.5,
+            minZoom: 6.0,
             maxZoom: 18.5,
             onTap: (_, _) => _clearSelection(),
             onPositionChanged: (camera, _) {
@@ -312,7 +298,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
           ],
         ),
 
-        // Üst Katman Seçici (Etkinlikler, Kampanyalar + Belediye Açık Veri Katmanları)
+        // Üst Katman Seçici (Etkinlikler + Nöbetçi Eczane & Şehir POI Katmanları)
         Positioned(
           top: 10,
           left: 0,
@@ -331,24 +317,6 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
                       color: AppTheme.eventAccent,
                       selected: _showEvents,
                       onTap: () => setState(() => _showEvents = !_showEvents),
-                    ),
-                    const SizedBox(width: 8),
-                    _MapLayerChip(
-                      label: 'Kampanyalar',
-                      icon: Icons.local_offer_outlined,
-                      color: AppTheme.campaignAccent,
-                      selected: _showCampaigns,
-                      onTap: () =>
-                          setState(() => _showCampaigns = !_showCampaigns),
-                    ),
-                    const SizedBox(width: 8),
-                    _MapLayerChip(
-                      label: 'Mekânlar',
-                      icon: Icons.storefront_outlined,
-                      color: AppTheme.brandCrimson,
-                      selected: _showBusinesses,
-                      onTap: () =>
-                          setState(() => _showBusinesses = !_showBusinesses),
                     ),
                     if (poisBundle != null) ...[
                       for (final cat in PoiCategory.values.where(
@@ -460,7 +428,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
                 tooltip: 'Uzaklaştır',
                 onTap: () => _mapController.move(
                   _currentCenter,
-                  math.max(9.5, _currentZoom - 1.0),
+                  math.max(6.0, _currentZoom - 1.0),
                 ),
                 child: const Icon(Icons.remove_rounded, size: 20),
               ),
@@ -479,15 +447,17 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              _enabledPoiLayers.isNotEmpty
-                  ? '© OpenStreetMap • Çanakkale Açık Veri'
-                  : '© OpenStreetMap',
+              _enabledPoiLayers.contains(PoiCategory.dutyPharmacy)
+                  ? '© OpenStreetMap • Veri: Eczane Adresi'
+                  : _enabledPoiLayers.isNotEmpty
+                      ? '© OpenStreetMap • Açık Veri'
+                      : '© OpenStreetMap',
               style: const TextStyle(fontSize: 10, color: Color(0xFF475467)),
             ),
           ),
         ),
 
-        // Alt Önizleme Kartı (Seçili İlan Grubu)
+        // Alt Önizleme Kartı (Seçili Etkinlik Grubu)
         if (_selectedGroup != null)
           Positioned(
             left: 12,
@@ -504,20 +474,7 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
             ),
           ),
 
-        // Alt Önizleme Kartı (Seçili İşletme / Mekân)
-        if (_selectedBusiness != null)
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 14,
-            child: _SelectedBusinessPreviewCard(
-              business: _selectedBusiness!,
-              userLocation: userLoc,
-              onClose: _clearSelection,
-            ),
-          ),
-
-        // Alt Önizleme Kartı (Seçili Belediye POI Noktası)
+        // Alt Önizleme Kartı (Seçili Şehir POI Noktası)
         if (_selectedPoi != null)
           Positioned(
             left: 12,
@@ -525,8 +482,9 @@ class _DiscoverMapViewState extends ConsumerState<DiscoverMapView> {
             bottom: 14,
             child: _SelectedPoiPreviewCard(
               poi: _selectedPoi!,
-              sourceName: poisBundle?.sourceName ??
-                  'Çanakkale Belediyesi Açık Veri Portalı',
+              sourceName: _selectedPoi!.category == PoiCategory.dutyPharmacy
+                  ? 'Eczane Adresi (TİTCK)'
+                  : (poisBundle?.sourceName ?? 'OpenStreetMap'),
               userLocation: userLoc,
               onClose: _clearSelection,
               onRequestLocation: () => _locateMe(moveCamera: false),
@@ -1080,170 +1038,4 @@ class _TravelInfoRow extends StatelessWidget {
   }
 }
 
-class _BusinessPinBubble extends StatelessWidget {
-  const _BusinessPinBubble({
-    required this.business,
-    required this.selected,
-  });
-
-  final Business business;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: selected ? 1.15 : 1.0,
-      duration: const Duration(milliseconds: 140),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.brandCrimson,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? Colors.white : const Color(0xFFFFE4E6),
-            width: selected ? 3 : 2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Icon(
-          business.categoryEnum.icon,
-          size: 18,
-          color: Colors.white,
-        ),
-      ),
-    );
-  }
-}
-
-class _SelectedBusinessPreviewCard extends StatelessWidget {
-  const _SelectedBusinessPreviewCard({
-    required this.business,
-    required this.userLocation,
-    required this.onClose,
-  });
-
-  final Business business;
-  final GeoPoint? userLocation;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final coords = business.coordinates;
-    final travel = (userLocation != null && coords != null)
-        ? GeoUtils.estimateTravel(userLocation!, coords)
-        : null;
-    final mapsTarget = (business.mapsUrl != null &&
-            business.mapsUrl!.trim().isNotEmpty)
-        ? business.mapsUrl!.trim()
-        : (coords != null
-            ? 'https://maps.google.com/?q=${coords.lat},${coords.lng}'
-            : null);
-
-    return Card(
-      elevation: 6,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: AppTheme.brandCrimson.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                BusinessAvatar(
-                  name: business.name,
-                  logoUrl: business.logoUrl,
-                  radius: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        business.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${business.categoryEnum.label} • ${business.district}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ],
-            ),
-            if (business.address != null &&
-                business.address!.trim().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                business.address!.trim(),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (travel != null) ...[
-              const SizedBox(height: 8),
-              _TravelInfoRow(travel: travel),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => context.push('/business/${business.id}'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 42),
-                    ),
-                    icon: const Icon(Icons.storefront_outlined, size: 18),
-                    label: const Text('Profili Gör'),
-                  ),
-                ),
-                if (mapsTarget != null) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => ExternalLauncher.openMapsUrl(mapsTarget),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 42),
-                    ),
-                    icon: const Icon(Icons.directions_outlined, size: 18),
-                    label: const Text('Yol Tarifi'),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 

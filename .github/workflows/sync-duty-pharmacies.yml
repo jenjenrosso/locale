@@ -1,10 +1,15 @@
-name: Günlük Nöbetçi Eczane Senkronizasyonu (CollectAPI)
+name: Günlük Nöbetçi Eczane Senkronizasyonu (81 İl — Eczane Adresi)
 
 on:
   schedule:
     # Her gün Türkiye saatiyle 09:15 (UTC 06:15)
     - cron: "15 6 * * *"
   workflow_dispatch:
+    inputs:
+      city:
+        description: "Şehir slug, virgüllü liste veya 'all-active' (81 il)"
+        required: false
+        default: "all-active"
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   sync-duty-pharmacies:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
@@ -29,9 +34,13 @@ jobs:
       - name: Bağımlılıkları kur
         run: pip install --no-cache-dir requests
 
-      - name: Çanakkale günlük nöbetçi eczanelerini güncelle
+      - name: 81 İl günlük nöbetçi eczanelerini güncelle (Eczane Adresi + Geocode Cache)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          COLLECTAPI_KEY: ${{ secrets.COLLECTAPI_KEY }}
-        run: python scripts/sync_city_pois.py --only-duty-pharmacy --push-supabase
+        run: |
+          CITY="${{ github.event.inputs.city || 'all-active' }}"
+          python scripts/sync_city_pois.py \
+            --only-duty-pharmacy \
+            --city "$CITY" \
+            --push-supabase

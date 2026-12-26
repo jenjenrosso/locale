@@ -454,14 +454,17 @@ def fetch_enjoyvent(
     city_cfg: dict[str, Any],
     *,
     fetch_details: bool = True,
+    existing_source_urls: set[str] | None = None,
+    max_pages: int = 3,
+    max_new_details: int = 40,
 ) -> list[SyncedEvent]:
-    slug = city_cfg.get("enjoyvent_city_slug")
+    slug = city_cfg.get("enjoyvent_city_slug") or city_cfg.get("enjoyvent_slug")
     if not slug:
         return []
 
     events: list[SyncedEvent] = []
+    detail_calls = 0
     page = 1
-    max_pages = 3
     while page <= max_pages:
         resp = http_get_with_retry(
             session,
@@ -479,10 +482,25 @@ def fetch_enjoyvent(
             break
 
         for item in items:
+            # Delta Fetch: etkinliğin senkron penceresindeki tüm seansları zaten
+            # Supabase'de varsa detay endpoint'ine tekrar istek atma.
+            already_present = False
+            if existing_source_urls:
+                preview = parse_enjoyvent_event(item, None, city_id, city_cfg)
+                if preview and all(ev.source_url in existing_source_urls for ev in preview):
+                    already_present = True
+                    events.extend(preview)
+                    continue
+
             detail = None
-            if fetch_details and item.get("id"):
+            if (
+                fetch_details
+                and not already_present
+                and item.get("id")
+                and detail_calls < max_new_details
+            ):
                 try:
-                    time.sleep(0.2)
+                    time.sleep(0.15)
                     d_resp = http_get_with_retry(
                         session,
                         f"https://api.enjoyvent.com/public/v1/events/{item['id']}",
@@ -490,6 +508,7 @@ def fetch_enjoyvent(
                     )
                     detail_json = d_resp.json()
                     detail = detail_json.get("event") or detail_json.get("data") or detail_json
+                    detail_calls += 1
                 except Exception:
                     detail = None
             events.extend(parse_enjoyvent_event(item, detail, city_id, city_cfg))
@@ -499,7 +518,7 @@ def fetch_enjoyvent(
         if page >= total_pages:
             break
         page += 1
-        time.sleep(0.4)
+        time.sleep(0.3)
 
     return events
 
@@ -924,25 +943,50 @@ class SupabaseSyncClient:
         insert_resp.raise_for_status()
         return insert_resp.json()[0]["id"]
 
-    def fetch_existing_source_urls(self, city_id: str) -> dict[str, str]:
-        """Dönüş: {source_url: post_id}."""
+    def fetch_active_city_ids(self) -> list[str]:
+        """Supabase `public.cities` tablosundan aktif şehir id listesini döndürür."""
         resp = self.session.get(
-            f"{self.base_url}/rest/v1/posts",
+            f"{self.base_url}/rest/v1/cities",
             params={
-                "select": "id,meta",
-                "city_id": f"eq.{city_id}",
-                "type": "eq.event",
-                "limit": 1000,
+                "select": "id",
+                "is_active": "eq.true",
+                "order": "sort_order.asc,name.asc",
+                "limit": 200,
             },
             timeout=20,
         )
         resp.raise_for_status()
+        return [row["id"] for row in resp.json() if row.get("id")]
+
+    def fetch_existing_source_urls(self, city_id: str) -> dict[str, str]:
+        """Dönüş: {source_url: post_id} (aktif/yaklaşan etkinlikler için sayfalanmış sorgu)."""
         mapping: dict[str, str] = {}
-        for row in resp.json():
-            meta = row.get("meta") or {}
-            src = meta.get("source_url")
-            if isinstance(src, str) and src:
-                mapping[src] = row["id"]
+        offset = 0
+        page_size = 1000
+        now_iso = (dt.datetime.now(UTC_TZ) - dt.timedelta(days=2)).isoformat()
+        while True:
+            resp = self.session.get(
+                f"{self.base_url}/rest/v1/posts",
+                params={
+                    "select": "id,meta",
+                    "city_id": f"eq.{city_id}",
+                    "type": "eq.event",
+                    "expires_at": f"gt.{now_iso}",
+                    "limit": page_size,
+                    "offset": offset,
+                },
+                timeout=20,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            for row in rows:
+                meta = row.get("meta") or {}
+                src = meta.get("source_url")
+                if isinstance(src, str) and src:
+                    mapping[src] = row["id"]
+            if len(rows) < page_size:
+                break
+            offset += page_size
         return mapping
 
     def upsert_events(
@@ -950,20 +994,30 @@ class SupabaseSyncClient:
         city_id: str,
         city_cfg: dict[str, Any],
         events: list[SyncedEvent],
+        *,
+        existing_urls: dict[str, str] | None = None,
     ) -> dict[str, int]:
+        if not events:
+            return {"inserted": 0, "skipped_existing": 0}
+
+        existing = (
+            dict(existing_urls)
+            if existing_urls is not None
+            else self.fetch_existing_source_urls(city_id)
+        )
+        new_events = [ev for ev in events if ev.source_url not in existing]
+        skipped = len(events) - len(new_events)
+        if not new_events:
+            return {"inserted": 0, "skipped_existing": skipped}
+
         biz_ids: dict[str, str] = {}
-        for key, cfg in city_cfg["ghost_businesses"].items():
+        needed_keys = {ev.business_key for ev in new_events}
+        for key in needed_keys:
+            cfg = city_cfg["ghost_businesses"][key]
             biz_ids[key] = self.ensure_ghost_business(city_id, cfg)
 
-        existing = self.fetch_existing_source_urls(city_id)
         inserted = 0
-        skipped = 0
-
-        for ev in events:
-            if ev.source_url in existing:
-                skipped += 1
-                continue
-
+        for ev in new_events:
             biz_id = biz_ids[ev.business_key]
             payload = ev.to_post_payload(biz_id)
             resp = self.session.post(
@@ -983,34 +1037,131 @@ class SupabaseSyncClient:
 
 
 # ---------------------------------------------------------------------------
+# 81 İl Konfigürasyon Birleştirme (cities_tr.json + sources.json)
+# ---------------------------------------------------------------------------
+
+def load_all_city_configs(config_dir: pathlib.Path | None = None) -> dict[str, dict[str, Any]]:
+    """
+    `cities_tr.json` içindeki 81 ilin tamamını yükler ve `sources.json` içindeki
+    şehre özel eklentiler (Belediye, ÇOMÜ, BiletimGO, özel hayalet kurumlar vb.)
+    ile birleştirir.
+    """
+    base_dir = config_dir or (pathlib.Path(__file__).resolve().parent / "config")
+    merged: dict[str, dict[str, Any]] = {}
+
+    cities_tr_path = base_dir / "cities_tr.json"
+    if cities_tr_path.exists():
+        raw_tr = json.loads(cities_tr_path.read_text(encoding="utf-8"))
+        for c in raw_tr.get("cities") or []:
+            cid = c["id"]
+            cname = c["name"]
+            districts = list(c.get("districts") or ["Merkez"])
+            default_district = c.get("default_district") or districts[0]
+            center_lat = c.get("center_lat")
+            center_lng = c.get("center_lng")
+            maps_url = (
+                f"https://maps.google.com/?q={center_lat},{center_lng}"
+                if center_lat is not None and center_lng is not None
+                else None
+            )
+            merged[cid] = {
+                "id": cid,
+                "name": cname,
+                "plate_code": c.get("plate_code"),
+                "districts": districts,
+                "default_district": default_district,
+                "is_active": bool(c.get("is_active", True)),
+                "center_lat": center_lat,
+                "center_lng": center_lng,
+                "enjoyvent_city_slug": c.get("enjoyvent_slug") or cid,
+                "etkinlikio_city_id": c.get("etkinlikio_city_id"),
+                "belediye_enabled": False,
+                "comu_enabled": False,
+                "biletimgo_venues": [],
+                "bilettakvimi_venues": [],
+                "venue_district_keywords": {},
+                "ghost_businesses": {
+                    "tickets": {
+                        "name": f"{cname} Kültür & Etkinlik Rehberi",
+                        "category": "etkinlik_mekani",
+                        "district": default_district,
+                        "phone": "+908500000000",
+                        "maps_url": maps_url,
+                        "address": f"{default_district}, {cname}",
+                        "description": (
+                            f"{cname} genelindeki konser, tiyatro, stand-up ve "
+                            "kültür-sanat etkinlikleri derlemesi."
+                        ),
+                    }
+                },
+            }
+
+    sources_path = base_dir / "sources.json"
+    if sources_path.exists():
+        raw_sources = json.loads(sources_path.read_text(encoding="utf-8"))
+        for cid, override in (raw_sources.get("cities") or {}).items():
+            if cid not in merged:
+                merged[cid] = dict(override)
+                continue
+            base = merged[cid]
+            for key, val in override.items():
+                if key == "ghost_businesses" and isinstance(val, dict):
+                    combined_ghosts = dict(base.get("ghost_businesses") or {})
+                    combined_ghosts.update(val)
+                    base["ghost_businesses"] = combined_ghosts
+                elif key == "venue_district_keywords" and isinstance(val, dict):
+                    combined_kw = dict(base.get("venue_district_keywords") or {})
+                    combined_kw.update(val)
+                    base["venue_district_keywords"] = combined_kw
+                else:
+                    base[key] = val
+
+    return merged
+
+
+# ---------------------------------------------------------------------------
 # CLI Giriş Noktası
 # ---------------------------------------------------------------------------
 
 def write_step_summary(
-    city_id: str,
-    stats: list[dict[str, Any]],
-    total_unique: int,
-    db_result: dict[str, int] | None,
+    city_reports: list[dict[str, Any]],
     dry_run: bool,
 ) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    total_unique = sum(r["total_unique"] for r in city_reports)
+    total_inserted = sum((r.get("db_result") or {}).get("inserted", 0) for r in city_reports)
+    total_skipped = sum((r.get("db_result") or {}).get("skipped_existing", 0) for r in city_reports)
+    cities_with_events = sum(1 for r in city_reports if r["total_unique"] > 0)
+
     lines = [
-        f"## Locale Etkinlik Senkronizasyonu (`{city_id}`{' — DRY RUN' if dry_run else ''})",
+        f"## Locale Etkinlik Senkronizasyonu ({len(city_reports)} şehir{' — DRY RUN' if dry_run else ''})",
         "",
-        "| Kaynak | Durum | Çekilen | Hata |",
-        "|---|---|---:|---|",
+        f"- **Etkinlik bulunan şehir:** `{cities_with_events}/{len(city_reports)}`",
+        f"- **Tekilleştirme sonrası toplam etkinlik:** `{total_unique}`",
     ]
-    for row in stats:
-        status_icon = "✅" if not row["error"] else "⚠️"
-        err_text = (row["error"] or "-").replace("|", "/")[:120]
+    if not dry_run:
+        lines.append(f"- **Yeni eklenen:** `{total_inserted}`")
+        lines.append(f"- **Zaten mevcut (atlanan):** `{total_skipped}`")
+    lines.extend([
+        "",
+        "| Şehir | Çekilen (Tekil) | Yeni | Atlanan | Hatalar |",
+        "|---|---:|---:|---:|---|",
+    ])
+
+    for rep in city_reports:
+        errs = [
+            f"{s['source']}: {s['error']}"
+            for s in rep["stats"]
+            if s.get("error")
+        ]
+        if len(city_reports) > 10 and rep["total_unique"] == 0 and not errs:
+            continue
+        db_res = rep.get("db_result") or {}
+        err_text = "; ".join(errs).replace("|", "/")[:120] if errs else "-"
         lines.append(
-            f"| `{row['source']}` | {status_icon} | {row['fetched']} | {err_text} |"
+            f"| `{rep['city_id']}` ({rep['city_name']}) | {rep['total_unique']} "
+            f"| {db_res.get('inserted', 0)} | {db_res.get('skipped_existing', 0)} | {err_text} |"
         )
-    lines.append("")
-    lines.append(f"- **Tekilleştirme sonrası toplam etkinlik:** `{total_unique}`")
-    if db_result:
-        lines.append(f"- **Yeni eklenen:** `{db_result['inserted']}`")
-        lines.append(f"- **Zaten mevcut (atlanan):** `{db_result['skipped_existing']}`")
 
     text = "\n".join(lines) + "\n"
     print(text)
@@ -1245,54 +1396,179 @@ def fetch_bilettakvimi_venues(
     return results
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Locale günlük etkinlik senkronizasyonu")
-    parser.add_argument("--city", default="canakkale", help="Şehir slug (varsayılan: canakkale)")
-    parser.add_argument(
-        "--sources",
-        default="belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio",
-        help="Virgülle ayrılmış kaynak listesi",
-    )
-    parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
-    parser.add_argument("--output", default="", help="Çıktı JSON dosya yolu")
-    args = parser.parse_args()
+def sync_single_city(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    requested_sources: list[str],
+    *,
+    client: SupabaseSyncClient | None,
+    dry_run: bool,
+    fetch_details: bool,
+    max_new_details: int,
+) -> tuple[dict[str, Any], list[SyncedEvent]]:
+    existing_urls: dict[str, str] | None = None
+    if client is not None:
+        try:
+            existing_urls = client.fetch_existing_source_urls(city_id)
+        except Exception as exc:
+            print(f"[WARN] {city_id} mevcut URL sorgusu hatası: {exc}", file=sys.stderr)
+            existing_urls = None
 
-    cfg_path = pathlib.Path(__file__).resolve().parent / "config" / "sources.json"
-    all_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    if args.city not in all_cfg["cities"]:
-        print(f"Bilinmeyen şehir: {args.city}", file=sys.stderr)
-        return 1
-    city_cfg = all_cfg["cities"][args.city]
-
-    requested_sources = [s.strip() for s in args.sources.split(",") if s.strip()]
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "tr-TR,tr;q=0.9"})
-
-    fetchers = {
-        "belediye": fetch_belediye,
-        "comu": fetch_comu,
-        "biletimgo": fetch_biletimgo_venues,
-        "enjoyvent": fetch_enjoyvent,
-        "bilettakvimi": fetch_bilettakvimi_venues,
-        "etkinlikio": fetch_etkinlikio,
-    }
+    existing_url_set = set(existing_urls.keys()) if existing_urls else None
 
     all_events: list[SyncedEvent] = []
     source_stats: list[dict[str, Any]] = []
 
     for src in requested_sources:
-        fn = fetchers.get(src)
-        if fn is None:
-            source_stats.append({"source": src, "fetched": 0, "error": "Bilinmeyen kaynak"})
-            continue
         try:
-            fetched = fn(session, args.city, city_cfg)
+            if src == "belediye":
+                fetched = fetch_belediye(session, city_id, city_cfg)
+            elif src == "comu":
+                fetched = fetch_comu(session, city_id, city_cfg)
+            elif src == "biletimgo":
+                fetched = fetch_biletimgo_venues(session, city_id, city_cfg)
+            elif src == "enjoyvent":
+                fetched = fetch_enjoyvent(
+                    session,
+                    city_id,
+                    city_cfg,
+                    fetch_details=fetch_details,
+                    existing_source_urls=existing_url_set,
+                    max_new_details=max_new_details,
+                )
+            elif src == "bilettakvimi":
+                fetched = fetch_bilettakvimi_venues(session, city_id, city_cfg)
+            elif src == "etkinlikio":
+                fetched = fetch_etkinlikio(session, city_id, city_cfg)
+            else:
+                source_stats.append({"source": src, "fetched": 0, "error": "Bilinmeyen kaynak"})
+                continue
+
             all_events.extend(fetched)
             source_stats.append({"source": src, "fetched": len(fetched), "error": None})
         except Exception as exc:
             source_stats.append({"source": src, "fetched": 0, "error": str(exc)})
 
     unique_events = deduplicate_events(all_events)
+    db_result: dict[str, int] | None = None
+    if not dry_run and client is not None:
+        try:
+            db_result = client.upsert_events(
+                city_id,
+                city_cfg,
+                unique_events,
+                existing_urls=existing_urls,
+            )
+        except Exception as exc:
+            source_stats.append({"source": "supabase_upsert", "fetched": 0, "error": str(exc)})
+            db_result = {"inserted": 0, "skipped_existing": 0}
+
+    report = {
+        "city_id": city_id,
+        "city_name": city_cfg.get("name", city_id),
+        "stats": source_stats,
+        "total_unique": len(unique_events),
+        "db_result": db_result,
+    }
+    return report, unique_events
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Locale 81 İl günlük etkinlik senkronizasyonu")
+    parser.add_argument(
+        "--city",
+        default="all-active",
+        help="Şehir slug, virgüllü liste (ör. canakkale,istanbul) veya 'all-active' (varsayılan: all-active)",
+    )
+    parser.add_argument(
+        "--sources",
+        default="belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio",
+        help="Virgülle ayrılmış kaynak listesi",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
+    parser.add_argument("--no-details", action="store_true", help="Enjoyvent detay çağrılarını atla")
+    parser.add_argument(
+        "--max-new-details",
+        type=int,
+        default=30,
+        help="Şehir başına yeni etkinlikler için en fazla Enjoyvent detay isteği (varsayılan: 30)",
+    )
+    parser.add_argument("--output", default="", help="Çıktı JSON dosya yolu")
+    args = parser.parse_args()
+
+    all_cities = load_all_city_configs()
+    if not all_cities:
+        print("HATA: Şehir konfigürasyonu bulunamadı.", file=sys.stderr)
+        return 1
+
+    supabase_url = os.environ.get("SUPABASE_URL", "").strip()
+    service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    client: SupabaseSyncClient | None = None
+    if supabase_url and service_key:
+        client = SupabaseSyncClient(supabase_url, service_key)
+    elif not args.dry_run:
+        print(
+            "HATA: SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ortam değişkenleri gerekli.",
+            file=sys.stderr,
+        )
+        return 1
+
+    raw_city_arg = args.city.strip()
+    if raw_city_arg == "all-active":
+        target_city_ids: list[str] = []
+        if client is not None:
+            try:
+                target_city_ids = [
+                    cid for cid in client.fetch_active_city_ids() if cid in all_cities
+                ]
+            except Exception as exc:
+                print(
+                    f"[WARN] Supabase aktif şehirler çekilemedi, cities_tr.json kullanılacak: {exc}",
+                    file=sys.stderr,
+                )
+        if not target_city_ids:
+            target_city_ids = [
+                cid for cid, cfg in all_cities.items() if cfg.get("is_active", True)
+            ]
+    else:
+        target_city_ids = [c.strip() for c in raw_city_arg.split(",") if c.strip()]
+        unknown = [c for c in target_city_ids if c not in all_cities]
+        if unknown:
+            print(f"Bilinmeyen şehir(ler): {', '.join(unknown)}", file=sys.stderr)
+            return 1
+
+    requested_sources = [s.strip() for s in args.sources.split(",") if s.strip()]
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "tr-TR,tr;q=0.9"})
+
+    city_reports: list[dict[str, Any]] = []
+    exported_events: list[dict[str, Any]] = []
+
+    for idx, cid in enumerate(target_city_ids):
+        city_cfg = all_cities[cid]
+        report, unique_events = sync_single_city(
+            session,
+            cid,
+            city_cfg,
+            requested_sources,
+            client=client,
+            dry_run=args.dry_run,
+            fetch_details=not args.no_details,
+            max_new_details=args.max_new_details,
+        )
+        city_reports.append(report)
+        if args.output:
+            for ev in unique_events:
+                exported_events.append(
+                    {
+                        **dataclasses.asdict(ev),
+                        "event_start_at": ev.event_start_at.isoformat(),
+                        "expires_at": ev.expires_at.isoformat(),
+                    }
+                )
+        if idx + 1 < len(target_city_ids):
+            time.sleep(0.2)
 
     if args.output:
         out_path = pathlib.Path(args.output)
@@ -1300,18 +1576,11 @@ def main() -> int:
         out_path.write_text(
             json.dumps(
                 {
-                    "city": args.city,
+                    "cities_count": len(city_reports),
                     "generated_at": dt.datetime.now(UTC_TZ).isoformat(),
-                    "stats": source_stats,
-                    "total_unique": len(unique_events),
-                    "events": [
-                        {
-                            **dataclasses.asdict(ev),
-                            "event_start_at": ev.event_start_at.isoformat(),
-                            "expires_at": ev.expires_at.isoformat(),
-                        }
-                        for ev in unique_events
-                    ],
+                    "reports": city_reports,
+                    "total_unique": len(exported_events),
+                    "events": exported_events,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -1319,20 +1588,7 @@ def main() -> int:
             encoding="utf-8",
         )
 
-    db_result: dict[str, int] | None = None
-    if not args.dry_run:
-        supabase_url = os.environ.get("SUPABASE_URL", "").strip()
-        service_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-        if not supabase_url or not service_key:
-            print(
-                "HATA: SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ortam değişkenleri gerekli.",
-                file=sys.stderr,
-            )
-            return 1
-        client = SupabaseSyncClient(supabase_url, service_key)
-        db_result = client.upsert_events(args.city, city_cfg, unique_events)
-
-    write_step_summary(args.city, source_stats, len(unique_events), db_result, args.dry_run)
+    write_step_summary(city_reports, args.dry_run)
     return 0
 
 
