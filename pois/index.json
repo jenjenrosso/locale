@@ -1,37 +1,89 @@
 {
-  "generated_at": "2026-12-27T13:29:26.345149+00:00",
+  "generated_at": "2026-12-27T13:46:54.305654+00:00",
   "cities": {
-    "izmir": {
-      "count": 1813,
-      "bytes": 380546
+    "ankara": {
+      "count": 2003,
+      "bytes": 420383
     },
-    "manisa": {
-      "count": 1762,
-      "bytes": 368228
+    "konya": {
+      "count": 1227,
+      "bytes": 262528
     },
-    "aydin": {
-      "count": 1457,
-      "bytes": 302131
+    "kayseri": {
+      "count": 1249,
+      "bytes": 267355
     },
-    "denizli": {
-      "count": 750,
-      "bytes": 157189
+    "eskisehir": {
+      "count": 798,
+      "bytes": 163019
     },
-    "mugla": {
-      "count": 1676,
-      "bytes": 346573
+    "sivas": {
+      "count": 994,
+      "bytes": 210303
     },
-    "afyonkarahisar": {
-      "count": 312,
-      "bytes": 64710
+    "kirsehir": {
+      "count": 176,
+      "bytes": 36633
     },
-    "kutahya": {
-      "count": 843,
-      "bytes": 172704
+    "nevsehir": {
+      "count": 582,
+      "bytes": 122198
     },
-    "usak": {
-      "count": 318,
-      "bytes": 68035
+    "nigde": {
+      "count": 106,
+      "bytes": 22057
+    },
+    "aksaray": {
+      "count": 315,
+      "bytes": 64850
+    },
+    "karaman": {
+      "count": 125,
+      "bytes": 25744
+    },
+    "kirikkale": {
+      "count": 767,
+      "bytes": 162520
+    },
+    "yozgat": {
+      "count": 185,
+      "bytes": 37928
+    },
+    "cankiri": {
+      "count": 371,
+      "bytes": 77587
+    },
+    "antalya": {
+      "count": 1674,
+      "bytes": 345337
+    },
+    "adana": {
+      "count": 1547,
+      "bytes": 325155
+    },
+    "mersin": {
+      "count": 1550,
+      "bytes": 328690
+    },
+    "hatay": {
+      "count": 329,
+      "bytes": 69381
+    },
+    "kahramanmaras": {
+      "count": 872,
+      "bytes": 181497
+    },
+    "osmaniye": {
+      "count": 310,
+      "bytes": 64410
+    },
+    "isparta": {
+      "count": 801,
+      "bytes": 165698
+    },
+    "burdur": {
+      "count": 862,
+      "bytes": 178483
     }
   }
 }
