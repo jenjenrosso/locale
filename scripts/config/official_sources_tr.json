@@ -2054,6 +2054,118 @@
       "adapter": "wp_json",
       "url": "https://www.uchisar.bel.tr/wp-json/wp/v2/posts?per_page=50&_embed",
       "site_url": "https://www.uchisar.bel.tr/"
+    },
+    {
+      "id": "istanbul_itu_ssr",
+      "city_id": "istanbul",
+      "institution": "İstanbul Teknik Üniversitesi (İTÜ)",
+      "adapter": "ssr_calendar",
+      "url": "http://etkinlik.itu.edu.tr/",
+      "href_include": [
+        "etkinlikdetay",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_ytu_ssr",
+      "city_id": "istanbul",
+      "institution": "Yıldız Teknik Üniversitesi (YTÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.yildiz.edu.tr/medya/ytu-etkinlik-takvimi",
+      "href_include": [
+        "ytu-etkinlik-takvimi",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "ankara_hacettepe_ssr",
+      "city_id": "ankara",
+      "institution": "Hacettepe Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://etkinlikler.hacettepe.edu.tr/tr/aylik",
+      "href_include": [
+        "etkinlik",
+        "/tr/"
+      ]
+    },
+    {
+      "id": "ankara_gazi_uni_ssr",
+      "city_id": "ankara",
+      "institution": "Gazi Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.gazi.edu.tr/view/page/243044?title=kurum-disi-etkinlikler",
+      "href_include": [
+        "etkinlik",
+        "kongre",
+        "sempozyum",
+        "view"
+      ]
+    },
+    {
+      "id": "izmir_deu_ssr",
+      "city_id": "izmir",
+      "institution": "Dokuz Eylül Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.deu.edu.tr/etkinlikler/",
+      "href_include": [
+        "deu_etkinlikler",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "antalya_akdeniz_uni_ssr",
+      "city_id": "antalya",
+      "institution": "Akdeniz Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.akdeniz.edu.tr/tr",
+      "href_include": [
+        "/tr/etkinlik/",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "konya_selcuk_uni_ssr",
+      "city_id": "konya",
+      "institution": "Selçuk Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://etkinlik.selcuk.edu.tr/",
+      "href_include": [
+        "etkinlik/detay",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "samsun_omu_ssr",
+      "city_id": "samsun",
+      "institution": "Ondokuz Mayıs Üniversitesi (OMÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.omu.edu.tr/tr/etkinlikler/",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "trabzon_ktu_ssr",
+      "city_id": "trabzon",
+      "institution": "Karadeniz Teknik Üniversitesi (KTÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.ktu.edu.tr/projeetkinlikleri",
+      "href_include": [
+        "etkinlik",
+        "proje",
+        "duyuru"
+      ]
+    },
+    {
+      "id": "elazig_firat_uni_ssr",
+      "city_id": "elazig",
+      "institution": "Fırat Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.firat.edu.tr/tr/page/event",
+      "href_include": [
+        "event",
+        "etkinlik"
+      ]
     }
   ]
 }

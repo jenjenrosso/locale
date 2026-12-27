@@ -1,0 +1,30 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "universiteler_fizibilite",
+  "summary": {
+    "scanned": 22,
+    "tier2_ssr_portals": 10,
+    "already_connected": 1,
+    "skipped": 11
+  },
+  "already_connected": [
+    {
+      "city_id": "ankara",
+      "institution": "ODTÜ Kültür ve Kongre Merkezi",
+      "adapter": "ics_monthly",
+      "url": "https://kkm.metu.edu.tr/etkinlikler"
+    }
+  ],
+  "tier2_ssr": [
+    {"city_id": "istanbul", "institution": "İstanbul Teknik Üniversitesi (İTÜ)", "url": "http://etkinlik.itu.edu.tr/"},
+    {"city_id": "istanbul", "institution": "Yıldız Teknik Üniversitesi (YTÜ)", "url": "https://www.yildiz.edu.tr/medya/ytu-etkinlik-takvimi", "sample_event_count": 24},
+    {"city_id": "ankara", "institution": "Hacettepe Üniversitesi", "url": "https://etkinlikler.hacettepe.edu.tr/tr/aylik", "sample_event_count": 9},
+    {"city_id": "ankara", "institution": "Gazi Üniversitesi", "url": "https://www.gazi.edu.tr/view/page/243044?title=kurum-disi-etkinlikler"},
+    {"city_id": "izmir", "institution": "Dokuz Eylül Üniversitesi", "url": "https://www.deu.edu.tr/etkinlikler/"},
+    {"city_id": "antalya", "institution": "Akdeniz Üniversitesi", "url": "https://www.akdeniz.edu.tr/tr"},
+    {"city_id": "konya", "institution": "Selçuk Üniversitesi", "url": "https://etkinlik.selcuk.edu.tr/", "sample_event_count": 26},
+    {"city_id": "samsun", "institution": "Ondokuz Mayıs Üniversitesi (OMÜ)", "url": "https://www.omu.edu.tr/tr/etkinlikler/", "sample_event_count": 168},
+    {"city_id": "trabzon", "institution": "Karadeniz Teknik Üniversitesi (KTÜ)", "url": "https://www.ktu.edu.tr/projeetkinlikleri", "sample_event_count": 23},
+    {"city_id": "elazig", "institution": "Fırat Üniversitesi", "url": "https://www.firat.edu.tr/tr/page/event"}
+  ]
+}
