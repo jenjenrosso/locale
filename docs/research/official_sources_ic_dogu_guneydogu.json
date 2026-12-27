@@ -1,0 +1,69 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "ic_anadolu_dogu_guneydogu_tur3",
+  "summary": {
+    "scanned": 29,
+    "tier1_wp_json": 2,
+    "tier2_ssr_portals": 17,
+    "already_connected": 2,
+    "retracted": 1,
+    "skipped": 7
+  },
+  "already_connected_verified": [
+    {
+      "city_id": "konya",
+      "institution": "Konya Büyükşehir Belediyesi Kültür Sanat Portali",
+      "adapter": "konya_nextjs",
+      "url": "https://kultursanatkonya.com/"
+    },
+    {
+      "city_id": "sanliurfa",
+      "institution": "Şanlıurfa Büyükşehir Belediyesi",
+      "adapter": "sanliurfa_api",
+      "url": "https://www.sanliurfa.bel.tr/etkinlikler"
+    }
+  ],
+  "retracted": [
+    {
+      "id": "malatya_bb_ssr",
+      "city_id": "malatya",
+      "institution": "Malatya Büyükşehir Belediyesi",
+      "reason": "Liste tarayıcıda boş render ediliyor; WidgetCategories hizmet widget'ı (etkinlik değil)."
+    }
+  ],
+  "tier1_wp_json": [
+    {
+      "city_id": "malatya",
+      "district": "Battalgazi",
+      "institution": "Battalgazi Belediyesi",
+      "url": "https://www.battalgazi.bel.tr/wp-json/wp/v2/posts?per_page=50&_embed",
+      "site_url": "https://www.battalgazi.bel.tr/etkinlik/"
+    },
+    {
+      "city_id": "nevsehir",
+      "district": "Merkez",
+      "institution": "Uçhisar Belediyesi",
+      "url": "https://www.uchisar.bel.tr/wp-json/wp/v2/posts?per_page=50&_embed",
+      "site_url": "https://www.uchisar.bel.tr/"
+    }
+  ],
+  "tier2_ssr": [
+    {"city_id": "konya", "district": "Karatay", "institution": "Karatay Belediyesi", "url": "https://www.karatay.bel.tr/sergi"},
+    {"city_id": "kayseri", "district": "Melikgazi", "institution": "Melikgazi Belediyesi", "url": "https://www.melikgazi.bel.tr/etkinlikler"},
+    {"city_id": "kayseri", "district": "Talas", "institution": "Talas Belediyesi", "url": "https://www.talas.bel.tr/etkinlikler"},
+    {"city_id": "diyarbakir", "district": "Kayapınar", "institution": "Kayapınar Belediyesi", "url": "https://www.kayapinar.bel.tr/icerik/k%C3%BClt%C3%BCr-ve-sosyal-%C4%B0%C5%9Fler.html"},
+    {"city_id": "diyarbakir", "district": "Yenişehir", "institution": "Yenişehir Belediyesi (Diyarbakır)", "url": "https://www.diyarbakiryenisehir.bel.tr/etkinlikler"},
+    {"city_id": "diyarbakir", "district": "Bağlar", "institution": "Bağlar Belediyesi", "url": "https://www.baglar.bel.tr/tr/cat/etkinlikler"},
+    {"city_id": "diyarbakir", "district": "Sur", "institution": "Sur Belediyesi", "url": "https://www.sur.bel.tr/etkinlik"},
+    {"city_id": "sanliurfa", "district": "Haliliye", "institution": "Haliliye Belediyesi", "url": "https://www.haliliye.bel.tr/kategori/43/1/konserler"},
+    {"city_id": "sanliurfa", "district": "Eyyübiye", "institution": "Eyyübiye Belediyesi", "url": "https://www.eyyubiye.bel.tr/kategori/17/1/kultur-ve-sanat-hizmetleri"},
+    {"city_id": "sanliurfa", "district": "Karaköprü", "institution": "Karaköprü Belediyesi", "url": "https://www.karakopru.bel.tr/kategori/35/2/etkinlikler"},
+    {"city_id": "malatya", "district": "Yeşilyurt", "institution": "Yeşilyurt Belediyesi", "url": "https://yesilyurt.bel.tr/etkinlik/atolye-egitimleri"},
+    {"city_id": "erzurum", "district": "Palandöken", "institution": "Palandöken Belediyesi", "url": "https://www.palandoken.bel.tr/etkinlikler"},
+    {"city_id": "erzurum", "district": "Aziziye", "institution": "Aziziye Belediyesi", "url": "https://www.aziziye.bel.tr/etkinlikler.html"},
+    {"city_id": "van", "district": "İpekyolu", "institution": "İpekyolu Belediyesi", "url": "https://www.ipekyolu.bel.tr/etkinlikler"},
+    {"city_id": "van", "district": "Tuşba", "institution": "Tuşba Belediyesi", "url": "https://www.tusba.bel.tr/etkinlikler"},
+    {"city_id": "van", "district": "Edremit", "institution": "Edremit Belediyesi (Van)", "url": "https://www.vanedremit.bel.tr/tr/etkinlikler"},
+    {"city_id": "nevsehir", "district": "Merkez", "institution": "Göreme Belediyesi", "url": "https://www.goreme.bel.tr/tr/"}
+  ]
+}

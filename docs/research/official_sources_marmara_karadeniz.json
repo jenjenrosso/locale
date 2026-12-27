@@ -1,0 +1,79 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "marmara_karadeniz_tur2",
+  "summary": {
+    "scanned": 37,
+    "tier1_json_apis": 4,
+    "tier1_wp_json": 1,
+    "tier2_ssr_portals": 18,
+    "already_connected": 3,
+    "skipped": 11
+  },
+  "tier1_apis": [
+    {
+      "city_id": "balikesir",
+      "district": "Balıkesir Geneli",
+      "institution": "Balıkesir Büyükşehir Belediyesi Etkinlik Portali",
+      "adapter": "balikesir_api",
+      "url": "https://etkinlik.balikesir.bel.tr/api/v1/events?limit=100&offset=0&sortBy=start_date&sortOrder=ASC&status=active",
+      "site_url": "https://etkinlik.balikesir.bel.tr/etkinlikler",
+      "sample_event_count": 1
+    },
+    {
+      "city_id": "sakarya",
+      "district": "Serdivan",
+      "institution": "Serdivan Belediyesi",
+      "adapter": "serdivan_strapi",
+      "url": "https://www.serdivan.bel.tr/api/events?populate=*&pagination[pageSize]=100",
+      "site_url": "https://www.serdivan.bel.tr/etkinlik-takvimi",
+      "sample_event_count": 1
+    },
+    {
+      "city_id": "samsun",
+      "district": "İlkadım",
+      "institution": "İlkadım Belediyesi",
+      "adapter": "ilkadim_api",
+      "url": "https://api.ilkadim.bel.tr/betik-app-municy-citizen/new-event/paginate/?page=1&page_size=50",
+      "site_url": "https://www.ilkadim.bel.tr/etkinlikler",
+      "sample_event_count": 43
+    },
+    {
+      "city_id": "bursa",
+      "district": "Bursa Geneli",
+      "institution": "Bursa Bölge Devlet Senfoni / OperaBale",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program",
+      "sample_event_count": 8
+    }
+  ],
+  "tier1_wp_json": [
+    {
+      "city_id": "canakkale",
+      "district": "Kepez",
+      "institution": "Kepez Belediyesi (Çanakkale)",
+      "url": "https://www.kepez.bel.tr/wp-json/wp/v2/posts?per_page=50",
+      "site_url": "https://www.kepez.bel.tr/guncel/etkinlikler/"
+    }
+  ],
+  "tier2_ssr": [
+    {"city_id": "bursa", "district": "Osmangazi", "institution": "Osmangazi Belediyesi", "url": "https://www.osmangazi.bel.tr/etkinlikler"},
+    {"city_id": "bursa", "district": "Yıldırım", "institution": "Yıldırım Belediyesi", "url": "https://www.yildirim.bel.tr/etkinlikler.html", "sample_event_count": 299},
+    {"city_id": "bursa", "district": "İznik", "institution": "İznik Belediyesi", "url": "https://iznik.bel.tr/tr/etkinlikler"},
+    {"city_id": "bursa", "district": "Karacabey", "institution": "Karacabey Belediyesi", "url": "https://www.karacabey.bel.tr/etkinlikler"},
+    {"city_id": "bursa", "district": "Mustafakemalpaşa", "institution": "Mustafakemalpaşa Belediyesi", "url": "https://www.mustafakemalpasa.bel.tr/etkinlikler"},
+    {"city_id": "eskisehir", "district": "Odunpazarı", "institution": "Odunpazarı Modern Müze (OMM) — Sergiler", "url": "https://omm.art/tr/sergiler"},
+    {"city_id": "eskisehir", "district": "Odunpazarı", "institution": "Odunpazarı Modern Müze (OMM) — Etkinlikler", "url": "https://omm.art/tr/omm-etkinlikleri"},
+    {"city_id": "eskisehir", "institution": "Eskişehir Büyükşehir Belediyesi Senfoni Orkestrası", "url": "https://senfoni.eskisehir.bel.tr/"},
+    {"city_id": "balikesir", "district": "Altıeylül", "institution": "Altıeylül Belediyesi", "url": "https://www.altieylul.bel.tr/Gundem/Etkinlikler"},
+    {"city_id": "balikesir", "district": "Burhaniye", "institution": "Burhaniye Belediyesi", "url": "https://www.burhaniye.bel.tr/Guncel/Etkinlikler.aspx"},
+    {"city_id": "tekirdag", "district": "Çorlu", "institution": "Çorlu Belediyesi", "url": "https://www.corlu.bel.tr/takvim-d/0/1568/haftalik-panorama.aspx"},
+    {"city_id": "tekirdag", "district": "Kapaklı", "institution": "Kapaklı Belediyesi", "url": "https://www.kapakli.bel.tr/guncel/etkinlikler"},
+    {"city_id": "sakarya", "district": "Adapazarı", "institution": "Adapazarı Belediyesi", "url": "https://www.adapazari.bel.tr/etkinlikler"},
+    {"city_id": "sakarya", "district": "Erenler", "institution": "Erenler Belediyesi", "url": "https://www.erenler.bel.tr/guncel/etkinlikler"},
+    {"city_id": "canakkale", "institution": "Çanakkale Belediyesi", "url": "https://www.canakkale.bel.tr/tr/sayfa/1135-tiyatro-etkinlikler"},
+    {"city_id": "canakkale", "institution": "Çanakkale Onsekiz Mart Üniversitesi (ÇOMÜ)", "url": "https://www.comu.edu.tr/duyurular.html"},
+    {"city_id": "samsun", "district": "Atakum", "institution": "Atakum Belediyesi", "url": "https://www.atakum.bel.tr/etkinlikler"},
+    {"city_id": "trabzon", "district": "Akçaabat", "institution": "Akçaabat Belediyesi", "url": "https://www.akcaabat.bel.tr/etkinlik-arsivi.aspx"}
+  ]
+}

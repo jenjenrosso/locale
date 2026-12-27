@@ -1,0 +1,59 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "akdeniz_ege_tur1",
+  "summary": {
+    "scanned": 33,
+    "tier1_json_apis": 2,
+    "tier1_wp_json": 2,
+    "tier2_ssr_portals": 11,
+    "already_connected": 2,
+    "skipped": 16
+  },
+  "tier1_apis": [
+    {
+      "city_id": "denizli",
+      "district": "Denizli Geneli",
+      "institution": "Denizli Büyükşehir Belediyesi",
+      "adapter": "denizli_api",
+      "url": "https://web1.denizli.bel.tr/api/v1/icerikler?kategori=etkinlikler&sayfaBoyutu=100&medyalar=true&icerikMetni=true",
+      "site_url": "https://www.denizli.bel.tr/etkinlikler",
+      "sample_event_count": 3
+    },
+    {
+      "city_id": "mersin",
+      "district": "Mezitli",
+      "institution": "Mezitli Belediyesi",
+      "adapter": "mezitli_api",
+      "url": "https://www.mezitli.bel.tr/api/post",
+      "site_url": "https://www.mezitli.bel.tr/",
+      "sample_event_count": 208
+    }
+  ],
+  "tier1_wp_json": [
+    {
+      "city_id": "adana",
+      "district": "Yüreğir",
+      "institution": "Yüreğir Belediyesi",
+      "url": "https://yuregir.bel.tr/wp-json/wp/v2/posts?per_page=50",
+      "site_url": "https://yuregir.bel.tr/category/etkinlikler/"
+    },
+    {
+      "city_id": "mugla",
+      "district": "Menteşe",
+      "institution": "Menteşe Belediyesi",
+      "url": "https://mentese.bel.tr/wp-json/wp/v2/posts?per_page=50",
+      "site_url": "https://mentese.bel.tr/etkinlikler/"
+    }
+  ],
+  "tier2_ssr": [
+    {"city_id": "antalya", "institution": "Antalya Kültür Sanat (AKS) — Etkinlikler", "url": "https://www.antalyakultursanat.org.tr/etkinlikler/"},
+    {"city_id": "antalya", "institution": "Antalya Kültür Sanat (AKS) — Sergiler", "url": "https://www.antalyakultursanat.org.tr/sergiler/"},
+    {"city_id": "antalya", "district": "Muratpaşa", "institution": "Muratpaşa Belediyesi", "url": "https://www.muratpasa-bld.gov.tr/etkinlikler"},
+    {"city_id": "adana", "institution": "Adana Büyükşehir Belediyesi Şehir Tiyatrosu", "url": "http://sehirtiyatrosu.adana.bel.tr/"},
+    {"city_id": "adana", "district": "Seyhan", "institution": "Seyhan Belediyesi", "url": "https://www.seyhan.bel.tr/etkinlikler.php"},
+    {"city_id": "adana", "district": "Çukurova", "institution": "Çukurova Belediyesi", "url": "https://www.cukurova.bel.tr/etkinlikler.html"},
+    {"city_id": "mugla", "district": "Milas", "institution": "Milas Belediyesi", "url": "https://www.milas.bel.tr/Etkinlik"},
+    {"city_id": "aydin", "district": "Kuşadası", "institution": "Kuşadası Belediyesi", "url": "https://www.kusadasi.bel.tr/tr/etkinlikler"},
+    {"city_id": "denizli", "institution": "Denizli Büyükşehir Belediyesi E-Bilet / Şehir Tiyatroları", "url": "https://ebilet.denizli.bel.tr/"}
+  ]
+}

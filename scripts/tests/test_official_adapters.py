@@ -578,6 +578,163 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(len(tr_evs), 1)
         self.assertEqual(tr_evs[0].price_type, "free")
 
+    def test_akdeniz_ege_and_marmara_karadeniz_adapters(self) -> None:
+        # 1) Denizli BB API (ayarlarJson dict + string + X-Api-Key endpoint)
+        dn_evs = oa.parse_denizli_api(
+            {
+                "items": [
+                    {
+                        "id": 101,
+                        "slug": "yeni-turku-konseri",
+                        "baslik": "Yeni Türkü Konseri",
+                        "ozet": "Ücretsiz açık hava konseri. 28 Aralık 2026 20:00",
+                        "icerikMetni": "<p>Çamlık Bulvarı'nda buluşuyoruz.</p>",
+                        "ayarlarJson": {"yer": "Çamlık Bulvarı", "yas": "Genel"},
+                        "medyalar": [{"url": "/img/yeniturku.jpg"}],
+                    }
+                ],
+                "toplam": 1,
+            },
+            {"city_id": "denizli", "institution": "Denizli Büyükşehir Belediyesi"},
+            self.all_cities["denizli"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(dn_evs), 1)
+        self.assertEqual(dn_evs[0].location_name, "Çamlık Bulvarı")
+        self.assertEqual(dn_evs[0].price_type, "free")
+
+        # 2) Mezitli /api/post (filters non-event posts and unpublished items)
+        mz_evs = oa.parse_mezitli_api(
+            [
+                {
+                    "id": 1,
+                    "title": "Yeni Yıl Tiyatro Gösterisi",
+                    "slug": "yeni-yil-tiyatro",
+                    "content": "<p>29 Aralık 2026 saat 19:00'da ücretsiz tiyatro.</p>",
+                    "category": "etkinlik",
+                    "cover_image": "/uploads/tiyatro.jpg",
+                    "is_published": True,
+                    "created_at": "2026-12-25T10:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "title": "Asfalt Çalışması Tamamlandı",
+                    "slug": "asfalt-calismasi",
+                    "content": "<p>29 Aralık 2026 tarihinde yol açıldı.</p>",
+                    "category": "haber",
+                    "is_published": True,
+                    "created_at": "2026-12-25T10:00:00Z",
+                },
+                {
+                    "id": 3,
+                    "title": "Taslak Konser",
+                    "slug": "taslak-konser",
+                    "content": "<p>30 Aralık 2026</p>",
+                    "category": "etkinlik",
+                    "is_published": False,
+                    "created_at": "2026-12-25T10:00:00Z",
+                },
+            ],
+            {"city_id": "mersin", "institution": "Mezitli Belediyesi"},
+            self.all_cities["mersin"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(mz_evs), 1)
+        self.assertEqual(mz_evs[0].district, "Mezitli")
+
+        # 3) Balıkesir BB Etkinlik API (start_date + end_date + district)
+        bk_evs = oa.parse_balikesir_api(
+            {
+                "success": True,
+                "data": {
+                    "events": [
+                        {
+                            "event_id": 42,
+                            "slug": "aralik-orkestra-takvimi",
+                            "event_title": "Aralık Ayı Orkestra Takvimi",
+                            "description": "Tüm vatandaşlarımıza ÜCRETSİZDİR.",
+                            "district": "Altıeylül",
+                            "start_date": "2026-12-28T19:00:00",
+                            "end_date": "2026-12-30T21:00:00",
+                            "status": "active",
+                        }
+                    ]
+                },
+            },
+            {"city_id": "balikesir", "institution": "Balıkesir Büyükşehir Belediyesi"},
+            self.all_cities["balikesir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(bk_evs), 1)
+        self.assertEqual(bk_evs[0].district, "Altıeylül")
+        self.assertGreater(bk_evs[0].expires_at, bk_evs[0].event_start_at)
+        self.assertEqual(bk_evs[0].price_type, "free")
+
+        # 4) Serdivan Strapi API (baslangic_tarihi / bitis_tarihi)
+        sd_evs = oa.parse_serdivan_strapi(
+            {
+                "data": [
+                    {
+                        "id": 7,
+                        "attributes": {
+                            "adi": "Kış Kitap Günleri",
+                            "icerik": "<p>Serdivan Kültür Merkezi'nde imza günleri.</p>",
+                            "url": "kis-kitap-gunleri",
+                            "baslangic_tarihi": "2026-12-28T10:00:00Z",
+                            "bitis_tarihi": "2027-01-03T18:00:00Z",
+                            "yer": "Serdivan Kültür Merkezi",
+                        },
+                    }
+                ]
+            },
+            {"city_id": "sakarya", "institution": "Serdivan Belediyesi"},
+            self.all_cities["sakarya"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(sd_evs), 1)
+        self.assertEqual(sd_evs[0].district, "Serdivan")
+        self.assertGreater(sd_evs[0].expires_at, sd_evs[0].event_start_at)
+
+        # 5) İlkadım Django paginate API (Samsun)
+        il_evs = oa.parse_ilkadim_api(
+            {
+                "count": 1,
+                "next": None,
+                "results": [
+                    {
+                        "id": 99,
+                        "title": "Çocuk Şenliği ve Kukla Gösterisi",
+                        "content": "<p>30 Aralık 2026 saat 14:00'te İlkadım Kültür Merkezi'nde.</p>",
+                        "slug": "cocuk-senligi",
+                    }
+                ],
+            },
+            {"city_id": "samsun", "institution": "İlkadım Belediyesi"},
+            self.all_cities["samsun"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(il_evs), 1)
+        self.assertEqual(il_evs[0].district, "İlkadım")
+
+        # 6) Bursa OperaBale filter
+        bu_evs = oa.parse_operabale_api(
+            [
+                {
+                    "mudurlukAdi": "BURSA",
+                    "eserAdi": "Yeni Yıl Senfoni Konseri",
+                    "oyunTarihi": "2026-12-29T20:00:00",
+                    "sahneAdi": "Merinos AKKM",
+                    "seoUrl": "bursa-senfoni",
+                    "eserAnaGrupAdi": "KONSER",
+                }
+            ],
+            {"city_id": "bursa", "institution": "Bursa Devlet Opera ve Balesi / Senfoni"},
+            self.all_cities["bursa"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(bu_evs), 1)
+        self.assertEqual(bu_evs[0].location_name, "Merinos AKKM")
+
 
 if __name__ == "__main__":
     unittest.main()
