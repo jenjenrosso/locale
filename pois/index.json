@@ -1,49 +1,37 @@
 {
-  "generated_at": "2026-12-27T13:09:53.143556+00:00",
+  "generated_at": "2026-12-27T13:29:26.345149+00:00",
   "cities": {
-    "istanbul": {
-      "count": 2196,
-      "bytes": 466924
+    "izmir": {
+      "count": 1813,
+      "bytes": 380546
     },
-    "bursa": {
-      "count": 1481,
-      "bytes": 309505
+    "manisa": {
+      "count": 1762,
+      "bytes": 368228
     },
-    "kocaeli": {
-      "count": 1523,
-      "bytes": 319098
+    "aydin": {
+      "count": 1457,
+      "bytes": 302131
     },
-    "balikesir": {
-      "count": 1386,
-      "bytes": 292513
+    "denizli": {
+      "count": 750,
+      "bytes": 157189
     },
-    "tekirdag": {
-      "count": 1581,
-      "bytes": 336537
+    "mugla": {
+      "count": 1676,
+      "bytes": 346573
     },
-    "sakarya": {
-      "count": 1416,
-      "bytes": 296121
+    "afyonkarahisar": {
+      "count": 312,
+      "bytes": 64710
     },
-    "edirne": {
-      "count": 1238,
-      "bytes": 259192
+    "kutahya": {
+      "count": 843,
+      "bytes": 172704
     },
-    "kirklareli": {
-      "count": 1010,
-      "bytes": 214408
-    },
-    "yalova": {
-      "count": 1681,
-      "bytes": 349653
-    },
-    "bilecik": {
-      "count": 340,
-      "bytes": 69765
-    },
-    "canakkale": {
-      "count": 665,
-      "bytes": 136440
+    "usak": {
+      "count": 318,
+      "bytes": 68035
     }
   }
 }
