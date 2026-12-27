@@ -67,14 +67,6 @@
       "site_url": "https://www.sanliurfa.bel.tr/etkinlikler"
     },
     {
-      "id": "istanbul_kultur_wp",
-      "city_id": "istanbul",
-      "institution": "İstanbul Büyükşehir Belediyesi (Kültür İstanbul)",
-      "adapter": "wp_json",
-      "url": "https://kultur.istanbul/wp-json/wp/v2/event_listing?_embed&per_page=30",
-      "site_url": "https://kultur.istanbul/etkinlikler/"
-    },
-    {
       "id": "unye_wp_etkinlik",
       "city_id": "ordu",
       "district": "Ünye",
@@ -126,7 +118,9 @@
       "institution": "Ankara Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.ankara.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "tekirdag_bb_ssr",
@@ -134,7 +128,9 @@
       "institution": "Tekirdağ Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.tekirdag.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "mugla_bb_ssr",
@@ -142,7 +138,9 @@
       "institution": "Muğla Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.mugla.bel.tr/etkinlik",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "diyarbakir_bb_ssr",
@@ -150,7 +148,9 @@
       "institution": "Diyarbakır Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.diyarbakir.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "manisa_bb_ssr",
@@ -158,7 +158,9 @@
       "institution": "Manisa Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://kultur.manisa.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "ordu_bb_ssr",
@@ -166,7 +168,9 @@
       "institution": "Ordu Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.ordu.bel.tr/sayfa/kultur-takvimi",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "gaziantep_bb_ssr",
@@ -174,7 +178,9 @@
       "institution": "Gaziantep Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.gaziantepkultursanat.com/",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "kayseri_bb_ssr",
@@ -182,7 +188,9 @@
       "institution": "Kayseri Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.kayseri.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "malatya_bb_ssr",
@@ -190,7 +198,9 @@
       "institution": "Malatya Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.malatya.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "mersin_bb_ssr",
@@ -198,7 +208,9 @@
       "institution": "Mersin Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.mersin.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "trabzon_bb_ssr",
@@ -206,7 +218,9 @@
       "institution": "Trabzon Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://kurumsal.trabzon.bel.tr/Etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "eskisehir_bb_ssr",
@@ -214,16 +228,21 @@
       "institution": "Eskişehir Büyükşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.eskisehir.bel.tr/tum-etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
-
     {
       "id": "yalova_il_ssr",
       "city_id": "yalova",
       "institution": "Yalova Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://etkinlik.yalova.bel.tr/",
-      "href_include": ["etkinlik", "detay", "event"]
+      "href_include": [
+        "etkinlik",
+        "detay",
+        "event"
+      ]
     },
     {
       "id": "bilecik_il_ssr",
@@ -231,7 +250,11 @@
       "institution": "Bilecik Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://atolyeler.bilecik.bel.tr/",
-      "href_include": ["atolye", "etkinlik", "detay"]
+      "href_include": [
+        "atolye",
+        "etkinlik",
+        "detay"
+      ]
     },
     {
       "id": "edirne_il_ssr",
@@ -239,7 +262,10 @@
       "institution": "Edirne Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.edirne.bel.tr/gundem/etkinlikler",
-      "href_include": ["etkinlik", "gundem"]
+      "href_include": [
+        "etkinlik",
+        "gundem"
+      ]
     },
     {
       "id": "afyon_il_ssr",
@@ -247,7 +273,10 @@
       "institution": "Afyonkarahisar Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.afyon.bel.tr/guncel/etkinlikler",
-      "href_include": ["etkinlik", "guncel"]
+      "href_include": [
+        "etkinlik",
+        "guncel"
+      ]
     },
     {
       "id": "usak_il_ssr",
@@ -255,7 +284,9 @@
       "institution": "Uşak Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.usak.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "cankiri_il_ssr",
@@ -263,7 +294,9 @@
       "institution": "Çankırı Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://cankiri.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "kirikkale_il_ssr",
@@ -271,7 +304,9 @@
       "institution": "Kırıkkale Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.kirikkale.bel.tr/?sayfa=etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "kirsehir_il_ssr",
@@ -279,7 +314,9 @@
       "institution": "Kırşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.kirsehir.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "nevsehir_il_ssr",
@@ -287,7 +324,9 @@
       "institution": "Nevşehir Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.nevsehir.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "sivas_il_ssr",
@@ -295,7 +334,9 @@
       "institution": "Sivas Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.sivas.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "yozgat_il_ssr",
@@ -303,7 +344,10 @@
       "institution": "Yozgat Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://etkinlik.yozgat.bel.tr/",
-      "href_include": ["etkinlik", "detay"]
+      "href_include": [
+        "etkinlik",
+        "detay"
+      ]
     },
     {
       "id": "amasya_il_ssr",
@@ -311,7 +355,9 @@
       "institution": "Amasya Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://amasya.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "bayburt_il_ssr",
@@ -319,7 +365,9 @@
       "institution": "Bayburt Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.bayburt.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "gumushane_il_ssr",
@@ -327,7 +375,9 @@
       "institution": "Gümüşhane Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://gumushane.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "rize_il_ssr",
@@ -335,7 +385,10 @@
       "institution": "Rize Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.rize.bel.tr/etkinlikler",
-      "href_include": ["etkinlik", "duyuru"]
+      "href_include": [
+        "etkinlik",
+        "duyuru"
+      ]
     },
     {
       "id": "tokat_il_ssr",
@@ -343,7 +396,9 @@
       "institution": "Tokat Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.tokat.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "elazig_il_ssr",
@@ -351,7 +406,9 @@
       "institution": "Elazığ Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.elazig.bel.tr/etkinlikler/",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "erzincan_il_ssr",
@@ -359,7 +416,9 @@
       "institution": "Erzincan Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://erzincan.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "tunceli_il_ssr",
@@ -367,7 +426,9 @@
       "institution": "Tunceli Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.tunceli.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "adiyaman_il_ssr",
@@ -375,7 +436,9 @@
       "institution": "Adıyaman Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.adiyaman.bel.tr/ETKINLIKLER",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "batman_il_ssr",
@@ -383,9 +446,10 @@
       "institution": "Batman Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.batman.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
-
     {
       "id": "datca_ilce_ssr",
       "city_id": "mugla",
@@ -393,7 +457,9 @@
       "institution": "Datça Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.datca.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "bodrum_ilce_ssr",
@@ -402,7 +468,9 @@
       "institution": "Bodrum Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.bodrum.bel.tr/etkinlik_takvimi",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "eregli_konya_ilce_ssr",
@@ -411,7 +479,9 @@
       "institution": "Ereğli Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.eregli.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "bakirkoy_ilce_ssr",
@@ -420,7 +490,9 @@
       "institution": "Bakırköy Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.bakirkoy.bel.tr/etkinliklerimiz",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "kadikoy_ilce_ssr",
@@ -429,7 +501,10 @@
       "institution": "Kadıköy Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://kultursanat.kadikoy.bel.tr/tr/kadikoyde-kultur-sanat",
-      "href_include": ["etkinlik", "kultur"]
+      "href_include": [
+        "etkinlik",
+        "kultur"
+      ]
     },
     {
       "id": "karsiyaka_ilce_ssr",
@@ -438,7 +513,9 @@
       "institution": "Karşıyaka Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.karsiyaka.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "konak_ilce_ssr",
@@ -447,7 +524,9 @@
       "institution": "Konak Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.konak.bel.tr/tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "nilufer_ilce_ssr",
@@ -456,7 +535,9 @@
       "institution": "Nilüfer Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.nilufer.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "inegol_ilce_ssr",
@@ -465,7 +546,9 @@
       "institution": "İnegöl Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.inegol.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "gemlik_ilce_ssr",
@@ -474,7 +557,9 @@
       "institution": "Gemlik Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.gemlik.bel.tr/tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "mudanya_ilce_ssr",
@@ -483,7 +568,9 @@
       "institution": "Mudanya Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://mudanya.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "odunpazari_ilce_ssr",
@@ -492,7 +579,9 @@
       "institution": "Odunpazarı Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.odunpazari.bel.tr/guncel/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "alanya_ilce_ssr",
@@ -501,7 +590,9 @@
       "institution": "Alanya Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.alanya.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "kdzeregli_ilce_ssr",
@@ -510,7 +601,9 @@
       "institution": "Kdz. Ereğli Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.kdzeregli.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "fatsa_ilce_ssr",
@@ -519,7 +612,9 @@
       "institution": "Fatsa Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.fatsa.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "erdemli_ilce_ssr",
@@ -528,7 +623,9 @@
       "institution": "Erdemli Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://erdemli.bel.tr/guncel/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "urgup_ilce_ssr",
@@ -537,7 +634,11 @@
       "institution": "Ürgüp Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://etkinlik.urgup.bel.tr/",
-      "href_include": ["etkinlik", "detay", "event"]
+      "href_include": [
+        "etkinlik",
+        "detay",
+        "event"
+      ]
     },
     {
       "id": "cerkezkoy_ilce_ssr",
@@ -546,7 +647,9 @@
       "institution": "Çerkezköy Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.cerkezkoy.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "gebze_ilce_ssr",
@@ -555,7 +658,9 @@
       "institution": "Gebze Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.gebze.bel.tr/etkinlik.html",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "biga_ilce_ssr",
@@ -564,7 +669,9 @@
       "institution": "Biga Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.biga.bel.tr/etkinlikler",
-      "href_include": ["etkinlik"]
+      "href_include": [
+        "etkinlik"
+      ]
     },
     {
       "id": "ayvalik_ilce_ssr",
@@ -573,7 +680,366 @@
       "institution": "Ayvalık Belediyesi",
       "adapter": "ssr_calendar",
       "url": "https://www.ayvalik.bel.tr/Gundem/Etkinlikler",
-      "href_include": ["etkinlik", "gundem"]
+      "href_include": [
+        "etkinlik",
+        "gundem"
+      ]
+    },
+    {
+      "id": "istanbul_kultur_ajax",
+      "city_id": "istanbul",
+      "institution": "İstanbul Büyükşehir Belediyesi (Kültür İstanbul)",
+      "adapter": "kultur_istanbul_ajax",
+      "url": "https://kultur.istanbul/em-ajax/get_listings/",
+      "site_url": "https://kultur.istanbul/etkinlikler/"
+    },
+    {
+      "id": "istanbul_besiktas_api",
+      "city_id": "istanbul",
+      "district": "Beşiktaş",
+      "institution": "Beşiktaş Belediyesi",
+      "adapter": "besiktas_api",
+      "url": "https://webbackend.besiktasplus.app/api/activities/listByPagination",
+      "site_url": "https://www.besiktas.bel.tr/etkinlikler/"
+    },
+    {
+      "id": "istanbul_akm_api",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Atatürk Kültür Merkezi (AKM)",
+      "adapter": "akm_api",
+      "url": "https://cms-api.akmistanbul.gov.tr/core/akm/activity/filter-result",
+      "site_url": "https://akmistanbul.gov.tr/tr/etkinlikler"
+    },
+    {
+      "id": "istanbul_ibb_strapi",
+      "city_id": "istanbul",
+      "institution": "İstanbul Büyükşehir Belediyesi",
+      "adapter": "ibb_strapi",
+      "url": "https://webapi.ibb.istanbul/api/icerikler?populate=deep&filters[icerik_turu][slug][$eq]=etkinlikler&sort=publishedAt:desc&pagination[page]=1&pagination[pageSize]=30",
+      "site_url": "https://www.ibb.istanbul/gundem/etkinlikler"
+    },
+    {
+      "id": "istanbul_radar_ssr",
+      "city_id": "istanbul",
+      "institution": "Radar İstanbul (İBB)",
+      "adapter": "ssr_calendar",
+      "url": "https://radar.istanbul/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_atasehir_ssr",
+      "city_id": "istanbul",
+      "district": "Ataşehir",
+      "institution": "Ataşehir Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.atasehir.bel.tr/etkinlik/liste",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_akbanksanat_ssr",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Akbank Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://www.akbanksanat.com/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_issanat_ssr",
+      "city_id": "istanbul",
+      "district": "Beşiktaş",
+      "institution": "İş Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://issanat.com.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_peramuzesi_ssr",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Pera Müzesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.peramuzesi.org.tr/ajanda",
+      "href_include": [
+        "ajanda",
+        "etkinlik",
+        "sergi"
+      ]
+    },
+    {
+      "id": "istanbul_yky_ssr",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Yapı Kredi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://sanat.ykykultur.com.tr/sergiler",
+      "href_include": [
+        "sergi",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_salt_ssr",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Salt",
+      "adapter": "ssr_calendar",
+      "url": "https://saltonline.org/tr/program",
+      "href_include": [
+        "program",
+        "sergi",
+        "etkinlik",
+        "tr/"
+      ]
+    },
+    {
+      "id": "istanbul_muzegazhane_ssr",
+      "city_id": "istanbul",
+      "district": "Kadıköy",
+      "institution": "Müze Gazhane (İBB)",
+      "adapter": "ssr_calendar",
+      "url": "https://muzegazhane.istanbul/etkinlikler/",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_tuzla_ssr",
+      "city_id": "istanbul",
+      "district": "Tuzla",
+      "institution": "Tuzla Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.tuzla.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_umraniye_ssr",
+      "city_id": "istanbul",
+      "district": "Ümraniye",
+      "institution": "Ümraniye Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.umraniye.bel.tr/etkinlik-takvimi/",
+      "href_include": [
+        "faaliyet",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_beykoz_ssr",
+      "city_id": "istanbul",
+      "district": "Beykoz",
+      "institution": "Beykoz Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.beykoz.bel.tr/etkinlik/liste",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_pendik_ssr",
+      "city_id": "istanbul",
+      "district": "Pendik",
+      "institution": "Pendik Belediyesi Etkinlik Portalı",
+      "adapter": "ssr_calendar",
+      "url": "https://etkinlik.pendik.bel.tr/events",
+      "href_include": [
+        "event",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_maltepe_ssr",
+      "city_id": "istanbul",
+      "district": "Maltepe",
+      "institution": "Maltepe Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.maltepe.bel.tr/etkinlik/liste",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_silivri_ssr",
+      "city_id": "istanbul",
+      "district": "Silivri",
+      "institution": "Silivri Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.silivri.bel.tr/gelecek-etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_cekmekoy_ssr",
+      "city_id": "istanbul",
+      "district": "Çekmeköy",
+      "institution": "Çekmeköy Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.cekmekoy.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_avcilar_ssr",
+      "city_id": "istanbul",
+      "district": "Avcılar",
+      "institution": "Avcılar Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.avcilar.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_esenyurt_ssr",
+      "city_id": "istanbul",
+      "district": "Esenyurt",
+      "institution": "Esenyurt Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.esenyurt.bel.tr/etkinlikler/",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_esenler_ssr",
+      "city_id": "istanbul",
+      "district": "Esenler",
+      "institution": "Esenler Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://esenler.bel.tr/kultur-sanat/",
+      "href_include": [
+        "etkinlik",
+        "atolye",
+        "kultur-sanat"
+      ]
+    },
+    {
+      "id": "istanbul_basaksehir_ssr",
+      "city_id": "istanbul",
+      "district": "Başakşehir",
+      "institution": "Başakşehir Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.basaksehir.bel.tr/etkinlik-takvimi",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_sile_ssr",
+      "city_id": "istanbul",
+      "district": "Şile",
+      "institution": "Şile Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.sile.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_fatih_ssr",
+      "city_id": "istanbul",
+      "district": "Fatih",
+      "institution": "Fatih Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.fatih.bel.tr/tr/main/kultursanat",
+      "href_include": [
+        "etkinlik",
+        "kultursanat"
+      ]
+    },
+    {
+      "id": "istanbul_kartal_ssr",
+      "city_id": "istanbul",
+      "district": "Kartal",
+      "institution": "Kartal Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://e-belediye.kartal.bel.tr/Etkinlik/Rezervasyon",
+      "href_include": [
+        "etkinlik",
+        "rezervasyon"
+      ]
+    },
+    {
+      "id": "istanbul_zeytinburnu_ssr",
+      "city_id": "istanbul",
+      "district": "Zeytinburnu",
+      "institution": "Zeytinburnu Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://www.zeytinburnukultursanat.com/etkinlikler/",
+      "href_include": [
+        "etkinlik",
+        "events"
+      ]
+    },
+    {
+      "id": "istanbul_sultanbeyli_ssr",
+      "city_id": "istanbul",
+      "district": "Sultanbeyli",
+      "institution": "Sultanbeyli Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.sultanbeyli.bel.tr/",
+      "href_include": [
+        "etkinlik",
+        "festival"
+      ]
+    },
+    {
+      "id": "istanbul_sultangazi_ssr",
+      "city_id": "istanbul",
+      "district": "Sultangazi",
+      "institution": "Sultangazi Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://sultangazi.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_arnavutkoy_ssr",
+      "city_id": "istanbul",
+      "district": "Arnavutköy",
+      "institution": "Arnavutköy Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.arnavutkoy.bel.tr/guncel/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_gaziosmanpasa_ssr",
+      "city_id": "istanbul",
+      "district": "Gaziosmanpaşa",
+      "institution": "Gaziosmanpaşa Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultursanat.gaziosmanpasa.bel.tr/",
+      "href_include": [
+        "detay",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "istanbul_adalar_ssr",
+      "city_id": "istanbul",
+      "district": "Adalar",
+      "institution": "Adalar Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://adalar.bel.tr/etkinlikler/",
+      "href_include": [
+        "etkinlik"
+      ]
     }
   ]
 }

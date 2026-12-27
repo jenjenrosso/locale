@@ -1,0 +1,75 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "istanbul_tur1_ibb_kurumlar_ve_6_ilce",
+  "summary": {
+    "scanned": 24,
+    "tier1_json_and_ajax_apis": 4,
+    "tier2_ssr_portals": 11,
+    "skipped": 9
+  },
+  "tier1_apis": [
+    {
+      "district": "Beşiktaş",
+      "institution": "Beşiktaş Belediyesi",
+      "adapter": "besiktas_api",
+      "events_url": "https://www.besiktas.bel.tr/etkinlikler/",
+      "api_or_feed_url": "https://webbackend.besiktasplus.app/api/activities/listByPagination?page=1&size=20",
+      "http_method": "GET",
+      "has_start_and_end_date": true,
+      "has_location": true,
+      "notes": "name, description(HTML), category, locationTitle, startDate, endDate, coverUrl, ticketingEnabled"
+    },
+    {
+      "district": "İstanbul Geneli",
+      "institution": "Kültür İstanbul (İBB Kültür A.Ş.)",
+      "adapter": "kultur_istanbul_ajax",
+      "events_url": "https://kultur.istanbul/etkinlikler/",
+      "api_or_feed_url": "https://kultur.istanbul/em-ajax/get_listings/",
+      "http_method": "POST",
+      "has_free_paid_info": true,
+      "has_location": true,
+      "notes": "WP Event Manager AJAX POST (nonce'siz), JSON {found_events, html}, event-type-ucretsiz etiketi"
+    },
+    {
+      "district": "Beyoğlu",
+      "institution": "Atatürk Kültür Merkezi (AKM)",
+      "adapter": "akm_api",
+      "events_url": "https://akmistanbul.gov.tr/tr/etkinlikler",
+      "api_or_feed_url": "https://cms-api.akmistanbul.gov.tr/core/akm/activity/filter-result?pageSize=24&language=tr&pageIndex=1",
+      "http_method": "GET",
+      "has_start_and_end_date": true,
+      "notes": "title, activityType, activityVariantDateCalendar[{startDate,endDate}], dateText, profileImage*"
+    },
+    {
+      "district": "İstanbul Geneli",
+      "institution": "İstanbul Büyükşehir Belediyesi",
+      "adapter": "ibb_strapi",
+      "events_url": "https://www.ibb.istanbul/gundem/etkinlikler",
+      "api_or_feed_url": "https://webapi.ibb.istanbul/api/icerikler?populate=deep&filters[icerik_turu][slug][$eq]=etkinlikler&sort=publishedAt:desc&pagination[page]=1&pagination[pageSize]=25",
+      "http_method": "GET",
+      "notes": "Strapi REST (184 kayıt); tarihler excerpt/content içinde, İBB Miras mekanları dahil"
+    }
+  ],
+  "tier2_ssr": [
+    {"district": "İstanbul Geneli", "institution": "Radar İstanbul", "events_url": "https://radar.istanbul/etkinlikler", "sample_event_count": 48},
+    {"district": "Ataşehir", "institution": "Ataşehir Belediyesi", "events_url": "https://kultursanat.atasehir.bel.tr/etkinlik/liste", "sample_event_count": 10},
+    {"district": "Beyoğlu", "institution": "Akbank Sanat", "events_url": "https://www.akbanksanat.com/etkinlikler", "sample_event_count": 27},
+    {"district": "Beşiktaş", "institution": "İş Sanat", "events_url": "https://issanat.com.tr/etkinlikler", "sample_event_count": 22},
+    {"district": "Beyoğlu", "institution": "Pera Müzesi", "events_url": "https://www.peramuzesi.org.tr/ajanda", "sample_event_count": 8},
+    {"district": "Beyoğlu", "institution": "Yapı Kredi Kültür Sanat", "events_url": "https://sanat.ykykultur.com.tr/sergiler", "sample_event_count": 8},
+    {"district": "Beyoğlu", "institution": "Salt", "events_url": "https://saltonline.org/tr/program", "sample_event_count": 4},
+    {"district": "Kadıköy", "institution": "Müze Gazhane", "events_url": "https://muzegazhane.istanbul/etkinlikler/"},
+    {"district": "İstanbul Geneli", "institution": "İBB Şehir Tiyatroları", "events_url": "https://sehirtiyatrolari.ibb.istanbul/oyunlar", "sample_event_count": 25},
+    {"district": "Beyoğlu", "institution": "Arter", "events_url": "https://www.arter.org.tr/sergi/1"},
+    {"district": "Kadıköy", "institution": "Kadıköy Belediyesi", "events_url": "https://kultursanat.kadikoy.bel.tr/tr/kadikoyde-kultur-sanat", "sample_event_count": 12}
+  ],
+  "skipped": [
+    {"institution": "CRR Konser Salonu", "reason": "502 bakim.ibb.istanbul"},
+    {"institution": "Spor İstanbul", "reason": "SPA / XHR yakalanamadı"},
+    {"institution": "İstanbul Modern", "reason": "JS takvim / API yakalanamadı"},
+    {"institution": "Contemporary Istanbul", "reason": "JS kabuk"},
+    {"institution": "Şişli Belediyesi", "reason": "JS takvim, sonuç yok"},
+    {"institution": "Sarıyer Belediyesi", "reason": "API 401 token zorunlu"},
+    {"institution": "Üsküdar Belediyesi", "reason": "Etkinlik takvimi yok"}
+  ]
+}

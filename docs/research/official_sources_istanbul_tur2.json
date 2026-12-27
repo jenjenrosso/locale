@@ -1,0 +1,42 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "istanbul_tur2_31_ilce",
+  "summary": {
+    "scanned_districts": 31,
+    "scraper_uygun_true": 23,
+    "skipped": 8
+  },
+  "tier1_clean_portals": [
+    {"district": "Tuzla", "institution": "Tuzla Belediyesi Kültür Sanat", "events_url": "https://kultursanat.tuzla.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 5},
+    {"district": "Ümraniye", "institution": "Ümraniye Belediyesi Kültür Sanat", "events_url": "https://kultursanat.umraniye.bel.tr/etkinlik-takvimi/", "access_type": "html_ssr", "sample_event_count": 146},
+    {"district": "Beykoz", "institution": "Beykoz Belediyesi Kültür Sanat", "events_url": "https://kultursanat.beykoz.bel.tr/etkinlik/liste", "access_type": "html_ssr", "sample_event_count": 2},
+    {"district": "Pendik", "institution": "Pendik Belediyesi Etkinlik Portalı", "events_url": "https://etkinlik.pendik.bel.tr/events", "access_type": "html_ssr", "has_start_and_end_date": true, "has_free_paid_info": true},
+    {"district": "Maltepe", "institution": "Maltepe Belediyesi Kültür Sanat", "events_url": "https://kultursanat.maltepe.bel.tr/etkinlik/liste", "access_type": "html_ssr"},
+    {"district": "Silivri", "institution": "Silivri Belediyesi Kültür Sanat", "events_url": "https://kultursanat.silivri.bel.tr/gelecek-etkinlikler", "access_type": "html_ssr", "sample_event_count": 1},
+    {"district": "Çekmeköy", "institution": "Çekmeköy Belediyesi", "events_url": "https://www.cekmekoy.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 13},
+    {"district": "Avcılar", "institution": "Avcılar Belediyesi", "events_url": "https://www.avcilar.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 75},
+    {"district": "Esenyurt", "institution": "Esenyurt Belediyesi", "events_url": "https://www.esenyurt.bel.tr/etkinlikler/", "access_type": "html_ssr", "sample_event_count": 163},
+    {"district": "Esenler", "institution": "Esenler Belediyesi", "events_url": "https://esenler.bel.tr/kultur-sanat/", "access_type": "html_ssr", "sample_event_count": 25},
+    {"district": "Başakşehir", "institution": "Başakşehir Belediyesi", "events_url": "https://www.basaksehir.bel.tr/etkinlik-takvimi", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Şile", "institution": "Şile Belediyesi", "events_url": "https://www.sile.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 6},
+    {"district": "Fatih", "institution": "Fatih Belediyesi", "events_url": "https://www.fatih.bel.tr/tr/main/kultursanat", "access_type": "html_ssr"},
+    {"district": "Kartal", "institution": "Kartal Belediyesi", "events_url": "https://e-belediye.kartal.bel.tr/Etkinlik/Rezervasyon", "access_type": "html_ssr", "sample_event_count": 7},
+    {"district": "Zeytinburnu", "institution": "Zeytinburnu Kültür Sanat", "events_url": "https://www.zeytinburnukultursanat.com/etkinlikler/", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Sultanbeyli", "institution": "Sultanbeyli Belediyesi Kültür Sanat", "events_url": "https://kultursanat.sultanbeyli.bel.tr/", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Sultangazi", "institution": "Sultangazi Belediyesi", "events_url": "https://sultangazi.bel.tr/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Arnavutköy", "institution": "Arnavutköy Belediyesi", "events_url": "https://www.arnavutkoy.bel.tr/guncel/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Gaziosmanpaşa", "institution": "Gaziosmanpaşa Belediyesi Kültür Sanat", "events_url": "https://kultursanat.gaziosmanpasa.bel.tr/", "access_type": "html_ssr"},
+    {"district": "Adalar", "institution": "Adalar Belediyesi", "events_url": "https://adalar.bel.tr/etkinlikler/", "access_type": "html_ssr"}
+  ],
+  "skipped": [
+    {"district": "Bayrampaşa", "reason": "Python UA'ye Cloudflare kabuğu"},
+    {"district": "Eyüpsultan", "reason": "JS takvim"},
+    {"district": "Küçükçekmece", "reason": "/etkinlikler 404"},
+    {"district": "Beylikdüzü", "reason": "403 / TLS reddi"},
+    {"district": "Büyükçekmece", "reason": "DNS çözülemedi"},
+    {"district": "Kağıthane", "reason": "403 / TLS reddi"},
+    {"district": "Bağcılar", "reason": "Takvim yok"},
+    {"district": "Güngören", "reason": "Takvim yok"},
+    {"district": "Çatalca", "reason": "Üyelik/giriş zorunlu"}
+  ]
+}

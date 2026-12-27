@@ -281,6 +281,10 @@ API_ADAPTERS = {
     "hatay_api",
     "sanliurfa_api",
     "wp_json",
+    "besiktas_api",
+    "kultur_istanbul_ajax",
+    "akm_api",
+    "ibb_strapi",
 }
 
 SSR_ADAPTERS = {"ssr_calendar"}
@@ -546,8 +550,8 @@ def parse_turkish_date_range(
                 e_dt = None
             return s_dt.astimezone(UTC_TZ), (e_dt.astimezone(UTC_TZ) if e_dt else None)
 
-    # 5) Tekil sayısal tarih: "27.12.2026" veya "27/12/2026" veya "2026-12-27"
-    m_num = re.search(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b", low)
+    # 5) Tekil sayısal tarih: "27.12.2026", "27/12/2026", "27-12-2026" veya "2026-12-27"
+    m_num = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", low)
     if m_num:
         d, mo, y = int(m_num.group(1)), int(m_num.group(2)), int(m_num.group(3))
         s_dt = _safe_tr_dt(y, mo, d, start_hour, start_min)
@@ -1598,6 +1602,8 @@ def parse_ssr_calendar(
         title = _extract_card_title(card, a, card_text)
         if len(title) < 4 or is_past_tense_or_non_event(title, card_text):
             continue
+        if _tr_lower(title) in {"detay", "detaylar", "detaylı bilgi", "incele", "devamı", "devamını oku", "tümü", "tümünü gör"}:
+            continue
         # Menü veya tarih-sadece başlıkları ele
         if re.fullmatch(r"[\d.\-/\s:]+", title):
             continue
@@ -1781,7 +1787,345 @@ def _fetch_single_api_source(
         data = resp.json()
         return parse_wp_json(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
 
+    if adapter == "besiktas_api":
+        all_evs: list[SyncedEvent] = []
+        for page in range(1, 4):
+            resp = _http_get_soft(session, url, params={"page": page, "size": 30})
+            payload = resp.json()
+            chunk = parse_besiktas_api(payload, src_cfg, city_cfg, now_utc=now_utc)
+            all_evs.extend(chunk)
+            total_pages = int((payload.get("data") or {}).get("totalPages") or 1)
+            if page >= total_pages:
+                break
+        return all_evs
+
+    if adapter == "kultur_istanbul_ajax":
+        all_evs = []
+        for page in range(1, 5):
+            resp = session.post(
+                url,
+                data={
+                    "lang": "",
+                    "search_keywords": "",
+                    "search_location": "",
+                    "per_page": "24",
+                    "orderby": "event_start_date",
+                    "order": "desc",
+                    "page": str(page),
+                    "event_online": "",
+                    "show_pagination": "true",
+                    "form_data": "search_keywords=&search_categories[]=&search_event_types[]=",
+                },
+                timeout=(5, 10),
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+            all_evs.extend(parse_kultur_istanbul_ajax(payload, src_cfg, city_cfg, now_utc=now_utc))
+            max_pages = int(payload.get("max_num_pages") or 1)
+            if page >= max_pages or not payload.get("found_events"):
+                break
+        return all_evs
+
+    if adapter == "akm_api":
+        all_evs = []
+        for page in range(1, 5):
+            resp = _http_get_soft(
+                session,
+                url,
+                params={"pageSize": 24, "language": "tr", "pageIndex": page},
+            )
+            payload = resp.json()
+            attrs = payload.get("attributes") or {}
+            items = attrs.get("list") or []
+            if not items:
+                break
+            all_evs.extend(parse_akm_api(payload, src_cfg, city_cfg, now_utc=now_utc))
+            total = int(attrs.get("total") or 0)
+            if page * 24 >= total:
+                break
+        return all_evs
+
+    if adapter == "ibb_strapi":
+        resp = _http_get_soft(session, url)
+        return parse_ibb_strapi(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
     return []
+
+
+def parse_besiktas_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    elements = (payload.get("data") or {}).get("elements") if isinstance(payload, dict) else []
+    if not isinstance(elements, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://www.besiktas.bel.tr/etkinlikler/").rstrip("/")
+
+    for it in elements:
+        if not isinstance(it, dict) or it.get("isDeleted"):
+            continue
+        title = _clean(it.get("name"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("startDate"))
+        end_dt = _parse_iso_dt(it.get("endDate"))
+        if start_dt is None:
+            continue
+        raw_desc = it.get("description") or ""
+        desc_plain = _clean(BeautifulSoup(raw_desc, "html.parser").get_text(" ")) if raw_desc else ""
+        ext_url = _clean(it.get("externalUrl"))
+        ev_url = ext_url if ext_url.startswith(("http://", "https://")) else f"{site_url}/#besiktas-{it.get('id')}"
+        loc = _clean(it.get("locationTitle")) or "Beşiktaş"
+        p_type, p_text = detect_price_info(
+            f"{title} {desc_plain}",
+            default_municipal_free=True,
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc_plain,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            district_hint="Beşiktaş",
+            price_type=p_type,
+            price_text=p_text,
+            image_url=it.get("coverUrl"),
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_kultur_istanbul_ajax(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    html_chunk = payload.get("html") if isinstance(payload, dict) else ""
+    if not html_chunk:
+        return []
+    soup = BeautifulSoup(html_chunk, "html.parser")
+    cards = soup.find_all("div", class_=lambda c: c and "wpem-event-layout-wrapper" in c)
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+
+    for card in cards:
+        a = card.find("a", href=True)
+        if not a:
+            continue
+        ev_url = (a.get("href") or "").strip()
+        if not ev_url.startswith(("http://", "https://")):
+            continue
+
+        title_el = card.find(["h3", "h2", "h4"]) or card.find(class_=re.compile(r"heading|title", re.I))
+        title = _clean(title_el.get_text(" ")) if title_el else _clean(a.get_text(" "))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+
+        card_text = _clean(card.get_text(" "))
+        parsed = parse_turkish_date_range(card_text, now_utc=now_utc)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        loc_el = card.find(class_=re.compile(r"event-location|location", re.I))
+        loc = _clean(loc_el.get_text(" ")) if loc_el else city_cfg["name"]
+        if not loc or len(loc) < 2:
+            loc = city_cfg["name"]
+
+        img_url = _extract_card_image(card, "https://kultur.istanbul/")
+        if not img_url:
+            bg_el = card.find(style=re.compile(r"background-image\s*:\s*url", re.I))
+            if bg_el:
+                bg_m = re.search(r"url\(['\"]?([^'\")]+)['\"]?\)", bg_el.get("style") or "")
+                if bg_m:
+                    img_url = bg_m.group(1)
+
+        is_free_badge = bool(card.find(class_=re.compile(r"event-type-ucretsiz", re.I))) or (
+            "ücretsiz" in _tr_lower(card_text)
+        )
+        p_type, p_text = detect_price_info(
+            card_text,
+            is_free_flag=True if is_free_badge else None,
+            default_municipal_free=True,
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=card_text,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_akm_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = (payload.get("attributes") or {}).get("list") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        raw_title = str(it.get("title") or "")
+        title = _clean(BeautifulSoup(raw_title, "html.parser").get_text(" ")) if "<" in raw_title else _clean(raw_title)
+        if not title or is_past_tense_or_non_event(title):
+            continue
+
+        slug = urllib.parse.quote(_clean(it.get("slug")), safe="-_/")
+        base_url = f"https://akmistanbul.gov.tr/tr/etkinlik/{slug}" if slug else f"https://akmistanbul.gov.tr/tr/etkinlikler#{it.get('id')}"
+        raw_desc = it.get("shortDescription") or it.get("description") or ""
+        desc_plain = _clean(BeautifulSoup(str(raw_desc), "html.parser").get_text(" ")) if raw_desc else ""
+        ticket_raw = _clean(it.get("ticketLink"))
+        ticket_url = ticket_raw if ticket_raw.startswith(("http://", "https://")) else None
+        is_free = it.get("isFree") if isinstance(it.get("isFree"), bool) else None
+        p_type, p_text = detect_price_info(
+            f"{title} {desc_plain}",
+            is_free_flag=is_free,
+            ticket_url=ticket_url,
+            default_municipal_free=False,
+        )
+
+        img_obj = it.get("profileImageHorizontal") or it.get("profileImageVertical") or {}
+        img_src = img_obj.get("src") if isinstance(img_obj, dict) else None
+        img_url = (
+            img_src
+            if isinstance(img_src, str) and img_src.startswith(("http://", "https://"))
+            else (f"https://akmistanbul.gov.tr/uploads/{img_src.lstrip('/')}" if isinstance(img_src, str) and img_src else None)
+        )
+
+        sessions = it.get("activityVariantDateCalendar") or []
+        for idx, sess in enumerate(sessions[:4]):
+            if not isinstance(sess, dict):
+                continue
+            start_dt = _parse_iso_dt(sess.get("startDate"))
+            end_dt = _parse_iso_dt(sess.get("endDate"))
+            if start_dt is None:
+                continue
+            day_tag = start_dt.astimezone(TR_TZ).strftime("%Y-%m-%d-%H%M")
+            ev = _build_event(
+                source="official_api",
+                business_key="official_culture",
+                city_id=source_cfg["city_id"],
+                city_cfg=city_cfg,
+                institution=inst,
+                title=title,
+                body=desc_plain or f"{title} — Atatürk Kültür Merkezi (AKM).",
+                start_utc=start_dt,
+                end_utc=end_dt,
+                source_url=f"{base_url}#{day_tag}-{idx}",
+                location_name="Atatürk Kültür Merkezi (AKM), Taksim",
+                district_hint="Beyoğlu",
+                price_type=p_type,
+                price_text=p_text,
+                image_url=img_url,
+                ticket_url=ticket_url,
+                now_utc=now_utc,
+            )
+            if ev:
+                results.append(ev)
+    return results
+
+
+def parse_ibb_strapi(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    now = now_utc or dt.datetime.now(UTC_TZ)
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        attrs = it.get("attributes") or {}
+        title = _clean(attrs.get("title"))
+        slug = _clean(attrs.get("slug"))
+        if len(title) < 4 or not slug:
+            continue
+        raw_html = (attrs.get("excerpt") or "") + " " + (attrs.get("content") or "")
+        body_plain = _clean(BeautifulSoup(raw_html, "html.parser").get_text(" "))
+        if is_past_tense_or_non_event(title, body_plain):
+            continue
+
+        pub_dt = _parse_iso_dt(attrs.get("publishedAt"))
+        parsed = parse_turkish_date_range(f"{title} {body_plain[:800]}", now_utc=now)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+        if pub_dt and pub_dt < now - dt.timedelta(days=45):
+            if not re.search(r"\b202[6-9]\b", f"{title} {body_plain[:800]}"):
+                continue
+
+        ev_url = f"https://www.ibb.istanbul/gundem/etkinlikler/{slug}"
+        img_url: str | None = None
+        media = (attrs.get("featuredMedia") or {}).get("data") if isinstance(attrs.get("featuredMedia"), dict) else None
+        if isinstance(media, dict):
+            m_url = (media.get("attributes") or {}).get("url")
+            if isinstance(m_url, str) and m_url:
+                img_url = m_url if m_url.startswith("http") else f"https://webapi.ibb.istanbul{m_url}"
+
+        p_type, p_text = detect_price_info(f"{title} {body_plain[:600]}", default_municipal_free=True)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body_plain[:800],
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=city_cfg["name"],
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now,
+        )
+        if ev:
+            results.append(ev)
+    return results
 
 
 def _worker_session(base_session: requests.Session) -> requests.Session:
@@ -1821,7 +2165,7 @@ def fetch_official_api_events(
     if len(city_sources) == 1:
         results.extend(_run(city_sources[0]))
     else:
-        with ThreadPoolExecutor(max_workers=min(4, len(city_sources))) as pool:
+        with ThreadPoolExecutor(max_workers=min(5, len(city_sources))) as pool:
             for chunk in pool.map(_run, city_sources):
                 results.extend(chunk)
     return results
@@ -1862,7 +2206,7 @@ def fetch_official_ssr_events(
     if len(city_sources) == 1:
         results.extend(_run(city_sources[0]))
     else:
-        with ThreadPoolExecutor(max_workers=min(4, len(city_sources))) as pool:
+        with ThreadPoolExecutor(max_workers=min(6, len(city_sources))) as pool:
             for chunk in pool.map(_run, city_sources):
                 results.extend(chunk)
     return results

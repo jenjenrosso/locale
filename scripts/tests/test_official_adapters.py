@@ -328,6 +328,110 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(evs[1].location_name, "Datça Merkez")
         self.assertTrue(evs[2].title.startswith("Dünya Kadınlar Günü"))
 
+    def test_istanbul_tur1_api_adapters(self) -> None:
+        ist = self.all_cities["istanbul"]
+
+        # 1) Beşiktaş API
+        b_payload = {
+            "data": {
+                "elements": [
+                    {
+                        "id": 85,
+                        "isDeleted": False,
+                        "name": "KDYM Aralık Ayı Atölyeleri",
+                        "description": "<p>Katılım ücretsizdir.</p>",
+                        "locationTitle": "Ortaköy Kültür Merkezi",
+                        "startDate": "2026-12-02T15:30:00.000",
+                        "endDate": "2026-12-30T16:30:00.000",
+                        "coverUrl": "https://r2web.besiktasplus.app/a.jpg",
+                    }
+                ]
+            }
+        }
+        b_evs = oa.parse_besiktas_api(
+            b_payload,
+            {"city_id": "istanbul", "institution": "Beşiktaş Belediyesi"},
+            ist,
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(b_evs), 1)
+        self.assertEqual(b_evs[0].district, "Beşiktaş")
+        self.assertEqual(b_evs[0].price_type, "free")
+
+        # 2) Kültür İstanbul AJAX
+        ki_payload = {
+            "found_events": True,
+            "html": (
+                '<div class="wpem-event-layout-wrapper">'
+                '<a href="https://kultur.istanbul/etkinlik/sanat-rotasi-5/">'
+                '<h3 class="wpem-heading-text">Sanat Rotası</h3>'
+                '<span class="wpem-event-date-time">29-12-2026 14:30</span>'
+                '<span class="wpem-event-location">Rahmi M. Koç Müzesi</span>'
+                '<span class="event-type-ucretsiz">Ücretsiz</span>'
+                "</a></div>"
+            ),
+        }
+        ki_evs = oa.parse_kultur_istanbul_ajax(
+            ki_payload,
+            {"city_id": "istanbul", "institution": "Kültür İstanbul"},
+            ist,
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(ki_evs), 1)
+        self.assertEqual(ki_evs[0].title, "Sanat Rotası")
+        self.assertEqual(ki_evs[0].price_type, "free")
+
+        # 3) AKM CMS API
+        akm_payload = {
+            "attributes": {
+                "list": [
+                    {
+                        "id": "akm1",
+                        "title": "Rüzgar Ağacı",
+                        "slug": "ruzgar-agaci",
+                        "isFree": False,
+                        "ticketLink": "https://biletinial.com/tr-tr/opera-bale/ruzgar-agaci",
+                        "activityVariantDateCalendar": [
+                            {"startDate": "2026-12-28T20:00:00Z", "endDate": None}
+                        ],
+                    }
+                ]
+            }
+        }
+        akm_evs = oa.parse_akm_api(
+            akm_payload,
+            {"city_id": "istanbul", "institution": "Atatürk Kültür Merkezi (AKM)"},
+            ist,
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(akm_evs), 1)
+        self.assertEqual(akm_evs[0].district, "Beyoğlu")
+        self.assertEqual(akm_evs[0].price_type, "paid")
+        self.assertEqual(akm_evs[0].ticket_url, "https://biletinial.com/tr-tr/opera-bale/ruzgar-agaci")
+
+        # 4) İBB Strapi
+        ibb_payload = {
+            "data": [
+                {
+                    "attributes": {
+                        "title": "Bulgur Palas Fotoğraf Sergisi",
+                        "slug": "bulgur-palas-sergisi",
+                        "publishedAt": "2026-12-20T10:00:00Z",
+                        "excerpt": "<p>20 Aralık 2026 - 15 Şubat 2027 tarihleri arasında ücretsiz ziyaret edilebilir.</p>",
+                        "content": "",
+                    }
+                }
+            ]
+        }
+        ibb_evs = oa.parse_ibb_strapi(
+            ibb_payload,
+            {"city_id": "istanbul", "institution": "İstanbul Büyükşehir Belediyesi"},
+            ist,
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(ibb_evs), 1)
+        self.assertEqual(ibb_evs[0].price_type, "free")
+
 
 if __name__ == "__main__":
     unittest.main()
