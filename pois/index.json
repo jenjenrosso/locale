@@ -1,89 +1,169 @@
 {
-  "generated_at": "2026-12-27T13:46:54.305654+00:00",
+  "generated_at": "2026-12-27T13:52:00.613173+00:00",
   "cities": {
-    "ankara": {
-      "count": 2003,
-      "bytes": 420383
+    "gaziantep": {
+      "count": 528,
+      "bytes": 109185
     },
-    "konya": {
-      "count": 1227,
-      "bytes": 262528
+    "samsun": {
+      "count": 645,
+      "bytes": 133146
     },
-    "kayseri": {
-      "count": 1249,
-      "bytes": 267355
+    "trabzon": {
+      "count": 588,
+      "bytes": 121642
     },
-    "eskisehir": {
-      "count": 798,
-      "bytes": 163019
+    "adiyaman": {
+      "count": 182,
+      "bytes": 37950
     },
-    "sivas": {
-      "count": 994,
-      "bytes": 210303
+    "agri": {
+      "count": 57,
+      "bytes": 12009
     },
-    "kirsehir": {
-      "count": 176,
-      "bytes": 36633
+    "amasya": {
+      "count": 317,
+      "bytes": 65473
     },
-    "nevsehir": {
-      "count": 582,
-      "bytes": 122198
+    "artvin": {
+      "count": 1071,
+      "bytes": 268108
     },
-    "nigde": {
-      "count": 106,
-      "bytes": 22057
+    "bingol": {
+      "count": 39,
+      "bytes": 8337
     },
-    "aksaray": {
-      "count": 315,
-      "bytes": 64850
+    "bitlis": {
+      "count": 217,
+      "bytes": 44127
     },
-    "karaman": {
-      "count": 125,
-      "bytes": 25744
+    "bolu": {
+      "count": 993,
+      "bytes": 208356
     },
-    "kirikkale": {
-      "count": 767,
-      "bytes": 162520
+    "corum": {
+      "count": 288,
+      "bytes": 58993
     },
-    "yozgat": {
-      "count": 185,
-      "bytes": 37928
+    "diyarbakir": {
+      "count": 815,
+      "bytes": 169283
     },
-    "cankiri": {
-      "count": 371,
-      "bytes": 77587
+    "elazig": {
+      "count": 200,
+      "bytes": 42293
     },
-    "antalya": {
-      "count": 1674,
-      "bytes": 345337
+    "erzincan": {
+      "count": 81,
+      "bytes": 17008
     },
-    "adana": {
-      "count": 1547,
-      "bytes": 325155
+    "erzurum": {
+      "count": 282,
+      "bytes": 59132
     },
-    "mersin": {
-      "count": 1550,
-      "bytes": 328690
+    "giresun": {
+      "count": 355,
+      "bytes": 74094
     },
-    "hatay": {
-      "count": 329,
-      "bytes": 69381
+    "gumushane": {
+      "count": 85,
+      "bytes": 17639
     },
-    "kahramanmaras": {
-      "count": 872,
-      "bytes": 181497
+    "hakkari": {
+      "count": 87,
+      "bytes": 18264
     },
-    "osmaniye": {
-      "count": 310,
-      "bytes": 64410
+    "kars": {
+      "count": 215,
+      "bytes": 45091
     },
-    "isparta": {
-      "count": 801,
-      "bytes": 165698
+    "kastamonu": {
+      "count": 272,
+      "bytes": 56944
     },
-    "burdur": {
-      "count": 862,
-      "bytes": 178483
+    "malatya": {
+      "count": 849,
+      "bytes": 177541
+    },
+    "mardin": {
+      "count": 1296,
+      "bytes": 271043
+    },
+    "mus": {
+      "count": 107,
+      "bytes": 21954
+    },
+    "ordu": {
+      "count": 450,
+      "bytes": 93400
+    },
+    "rize": {
+      "count": 278,
+      "bytes": 61445
+    },
+    "siirt": {
+      "count": 103,
+      "bytes": 21367
+    },
+    "sinop": {
+      "count": 63,
+      "bytes": 13157
+    },
+    "tokat": {
+      "count": 992,
+      "bytes": 209659
+    },
+    "tunceli": {
+      "count": 159,
+      "bytes": 33826
+    },
+    "sanliurfa": {
+      "count": 442,
+      "bytes": 91612
+    },
+    "van": {
+      "count": 266,
+      "bytes": 54523
+    },
+    "zonguldak": {
+      "count": 367,
+      "bytes": 78000
+    },
+    "bayburt": {
+      "count": 16,
+      "bytes": 3504
+    },
+    "batman": {
+      "count": 909,
+      "bytes": 191847
+    },
+    "sirnak": {
+      "count": 387,
+      "bytes": 78587
+    },
+    "bartin": {
+      "count": 198,
+      "bytes": 42193
+    },
+    "ardahan": {
+      "count": 36,
+      "bytes": 7722
+    },
+    "igdir": {
+      "count": 1657,
+      "bytes": 355651
+    },
+    "karabuk": {
+      "count": 155,
+      "bytes": 32774
+    },
+    "kilis": {
+      "count": 104,
+      "bytes": 21504
+    },
+    "duzce": {
+      "count": 792,
+      "bytes": 165925
     }
   }
 }
