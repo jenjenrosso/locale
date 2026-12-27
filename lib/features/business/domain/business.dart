@@ -44,31 +44,9 @@ abstract class Business with _$Business {
   bool get requiresApprovalToJoin =>
       membershipModeEnum == MembershipMode.approval;
 
-  /// İşletmenin haritada gösterilecek koordinatı (`mapsUrl` -> bilinen mekan/ilçe).
-  GeoPoint? get coordinates {
-    final fromUrl = GeoUtils.parseCoordinatesFromUrl(mapsUrl);
-    if (fromUrl != null) return fromUrl;
+  /// Topluluğun haritada gösterilecek koordinatı (`mapsUrl`).
+  GeoPoint? get coordinates => GeoUtils.parseCoordinatesFromUrl(mapsUrl);
 
-    if (cityId == 'canakkale') {
-      return GeoUtils.resolveKnownCanakkaleLocation(
-        businessName: name,
-        address: address,
-        district: district,
-      )?.point;
-    }
-    return null;
-  }
-
-  bool get hasExactCoordinates {
-    if (GeoUtils.parseCoordinatesFromUrl(mapsUrl) != null) return true;
-    if (cityId == 'canakkale') {
-      return GeoUtils.resolveKnownCanakkaleLocation(
-            businessName: name,
-            address: address,
-            district: district,
-          )?.isExact ??
-          false;
-    }
-    return false;
-  }
+  bool get hasExactCoordinates =>
+      GeoUtils.parseCoordinatesFromUrl(mapsUrl) != null;
 }

@@ -31,7 +31,6 @@ abstract class City with _$City {
     if (centerLat != null && centerLng != null) {
       return GeoPoint(centerLat!, centerLng!);
     }
-    if (id == 'canakkale') return GeoUtils.canakkaleCenter;
     return GeoUtils.turkiyeCenter;
   }
 

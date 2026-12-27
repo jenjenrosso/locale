@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """
-Locale — Türkiye Geneli 81 İl Şehir Noktaları (Nöbetçi Eczane + OSM Statik Paketler + Çanakkale Açık Veri)
+Locale — Türkiye Geneli 81 İl Standart Şehir Noktaları (Nöbetçi Eczane + OSM Statik Paketler)
 Senkronizasyon Betiği.
 
-Katmanlar:
+Katmanlar (81 ilin tamamında standart):
   1) Günlük Nöbetçi Eczane (81 İl — eczaneadresi.com, ücretsiz, e-Devlet/TİTCK, CC BY 4.0):
      - `--only-duty-pharmacy --all-active --push-supabase`
      - Eksik koordinatları Supabase `public.pharmacy_geocode_cache` + Nominatim ile kalıcı önbellekler.
-  2) Statik Şehir POI Paketleri (81 İl — OSM Overpass + Çanakkale Belediyesi Açık Veri):
-     - `--build-osm-packs --cities all-active --out-dir /tmp/pois_out`
+  2) Statik Şehir POI Paketleri (81 İl — OSM Overpass: bus_stop, atm, parking, ev_charging, taxi, health):
+     - `--build-osm-packs --city all-active --out-dir /tmp/pois_out`
      - Her il için `pois/{city_id}.json` üretir (GitHub Pages CDN üzerinden 7 gün cihaz önbellekli servis edilir).
-  3) Tek Şehir Yerel Asset Üretimi (Çanakkale fallback):
-     - `--output assets/data/canakkale_pois.json`
 """
 
 from __future__ import annotations
@@ -25,7 +23,6 @@ import pathlib
 import re
 import sys
 import time
-import xml.etree.ElementTree as ET
 from typing import Any
 
 import requests
@@ -35,55 +32,10 @@ USER_AGENT = (
     "contact: mskaraoglu@wensyslab.com)"
 )
 
-SOURCE_NAME_BEL = "Çanakkale Belediyesi Açık Veri Portalı"
-SOURCE_LICENSE_BEL = "Çanakkale Açık Veri Lisansı"
 SOURCE_NAME_OSM = "OpenStreetMap Katkıcıları"
 SOURCE_LICENSE_OSM = "ODbL"
 SOURCE_NAME_ECZANE = "Veri: Eczane Adresi"
 SOURCE_LICENSE_ECZANE = "CC BY 4.0 (e-Devlet / TİTCK)"
-
-RESOURCES_CANAKKALE = {
-    "bus_stop": {
-        "format": "stops_json",
-        "url": "https://acikveri.canakkale.bel.tr/dataset/f7f67c77-e4b0-467c-8998-2724afb670f0/resource/862dfaa0-1d27-49b3-bb8e-6026308fed1d/download/stops.json",
-    },
-    "kent_kart": {
-        "format": "kiosk_json",
-        "url": "https://acikveri.canakkale.bel.tr/dataset/4b7499b0-3edf-48b1-a245-1df2adb8878d/resource/d77db9ff-1ffa-477a-bc45-c1a047e08ee7/download/allkiosk.json",
-    },
-    "smart_kiosk": {
-        "format": "kml",
-        "url": "https://acikveri.canakkale.bel.tr/dataset/1ba2f2d0-a30f-4724-abe3-bfb4543292fe/resource/f36acd5d-2931-46c9-9dd0-c46e8d5eeb29/download/akll-vezne-.kml",
-    },
-    "wifi": {
-        "format": "kml",
-        "url": "https://acikveri.canakkale.bel.tr/dataset/ba21d01c-40d8-4803-9bb4-8a101892813f/resource/43218c09-f3c3-4203-abda-373fb788346e/download/wifi-noktalar.kml",
-    },
-    "assembly": {
-        "format": "kml",
-        "url": "https://acikveri.canakkale.bel.tr/dataset/76bf57e6-c945-4347-89db-974f8aa469c5/resource/ceedd12d-3dee-455b-a470-a56651146e91/download/afet-toplanma-yerleri.kml",
-    },
-}
-
-CANAKKALE_DISTRICT_CENTERS: dict[str, tuple[float, float]] = {
-    "merkez": (40.1467, 26.4086),
-    "kepez": (40.0972, 26.3736),
-    "biga": (40.2281, 27.2422),
-    "gelibolu": (40.4103, 26.6708),
-    "can": (40.0331, 27.0522),
-    "çan": (40.0331, 27.0522),
-    "ezine": (39.7867, 26.3347),
-    "ayvacik": (39.6011, 26.4047),
-    "ayvacık": (39.6011, 26.4047),
-    "bozcaada": (39.8350, 26.0714),
-    "gokceada": (40.1931, 25.9086),
-    "gökçeada": (40.1931, 25.9086),
-    "bayramic": (39.8114, 26.6111),
-    "bayramiç": (39.8114, 26.6111),
-    "lapseki": (40.3442, 26.6856),
-    "yenice": (39.9308, 27.2583),
-    "eceabat": (40.1836, 26.3578),
-}
 
 OVERPASS_ENDPOINTS = (
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -132,12 +84,6 @@ def valid_turkiye_coord(lat: float | None, lng: float | None) -> bool:
     return 35.5 <= lat <= 42.5 and 25.4 <= lng <= 45.2
 
 
-def valid_canakkale_coord(lat: float | None, lng: float | None) -> bool:
-    if lat is None or lng is None:
-        return False
-    return 39.4 <= lat <= 40.75 and 25.5 <= lng <= 27.6
-
-
 def valid_city_bbox_coord(
     lat: float | None,
     lng: float | None,
@@ -180,162 +126,6 @@ def http_get_retry(session: requests.Session, url: str, retries: int = 4) -> req
 
 
 # ---------------------------------------------------------------------------
-# Çanakkale Belediyesi Açık Veri Parser'ları
-# ---------------------------------------------------------------------------
-
-def parse_stops_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    pois: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for item in payload.get("busStopList") or []:
-        stop_id = clean_text(item.get("stopId"))
-        name = title_case_tr(item.get("stopName"))
-        lat = parse_float(item.get("lat"))
-        lng = parse_float(item.get("lon") or item.get("lng"))
-        if not name or not valid_canakkale_coord(lat, lng):
-            continue
-        assert lat is not None and lng is not None
-        key = f"bus_stop:{stop_id or name}:{lat:.5f},{lng:.5f}"
-        if key in seen:
-            continue
-        seen.add(key)
-        pois.append(
-            {
-                "id": f"bus_{stop_id}" if stop_id else f"bus_{len(pois) + 1}",
-                "category": "bus_stop",
-                "name": name,
-                "lat": round(lat, 6),
-                "lng": round(lng, 6),
-                "subtitle": f"Durak No: {stop_id}" if stop_id else "Belediye Otobüs Durağı",
-                "source_name": SOURCE_NAME_BEL,
-                "source_license": SOURCE_LICENSE_BEL,
-            }
-        )
-    return pois
-
-
-def parse_kiosk_json(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    pois: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for item in payload.get("kioskList") or []:
-        termno = clean_text(item.get("termno"))
-        name = title_case_tr(item.get("title") or item.get("owner"))
-        address = title_case_tr(item.get("address"))
-        district = title_case_tr(item.get("district"))
-        lat = parse_float(item.get("lat"))
-        lng = parse_float(item.get("lng") or item.get("lon"))
-        if not name or not valid_canakkale_coord(lat, lng):
-            continue
-        assert lat is not None and lng is not None
-        key = f"kent_kart:{termno or name}:{lat:.5f},{lng:.5f}"
-        if key in seen:
-            continue
-        seen.add(key)
-        subtitle = address or (f"{district} Kent Kart Bayii" if district else "Ulaşım Kartı Dolum Noktası")
-        pois.append(
-            {
-                "id": f"kiosk_{termno}" if termno else f"kiosk_{len(pois) + 1}",
-                "category": "kent_kart",
-                "name": name,
-                "lat": round(lat, 6),
-                "lng": round(lng, 6),
-                "subtitle": subtitle,
-                "source_name": SOURCE_NAME_BEL,
-                "source_license": SOURCE_LICENSE_BEL,
-            }
-        )
-    return pois
-
-
-def parse_kml_points(kml_text: str, category: str, default_subtitle: str) -> list[dict[str, Any]]:
-    root = ET.fromstring(kml_text)
-    pois: list[dict[str, Any]] = []
-    seen: set[str] = set()
-
-    for idx, pm in enumerate(root.iter()):
-        if not pm.tag.endswith("Placemark"):
-            continue
-        name = ""
-        desc = ""
-        coords_text = ""
-
-        for child in pm.iter():
-            tag = child.tag.split("}")[-1]
-            if tag == "name" and not name and child.text:
-                name = title_case_tr(child.text)
-            elif tag == "description" and not desc and child.text:
-                desc = clean_text(child.text)
-            elif tag == "coordinates" and not coords_text and child.text:
-                coords_text = child.text.strip()
-
-        if not coords_text:
-            continue
-
-        pairs: list[tuple[float, float]] = []
-        for token in re.split(r"\s+", coords_text):
-            parts = token.split(",")
-            if len(parts) < 2:
-                continue
-            lng = parse_float(parts[0])
-            lat = parse_float(parts[1])
-            if valid_canakkale_coord(lat, lng):
-                assert lat is not None and lng is not None
-                pairs.append((lat, lng))
-
-        if not pairs:
-            continue
-
-        avg_lat = sum(p[0] for p in pairs) / len(pairs)
-        avg_lng = sum(p[1] for p in pairs) / len(pairs)
-        if not name:
-            name = f"{default_subtitle} #{idx + 1}"
-
-        key = f"{category}:{name}:{avg_lat:.5f},{avg_lng:.5f}"
-        if key in seen:
-            continue
-        seen.add(key)
-        pois.append(
-            {
-                "id": f"{category}_{len(pois) + 1}",
-                "category": category,
-                "name": name,
-                "lat": round(avg_lat, 6),
-                "lng": round(avg_lng, 6),
-                "subtitle": desc[:140] if desc else default_subtitle,
-                "source_name": SOURCE_NAME_BEL,
-                "source_license": SOURCE_LICENSE_BEL,
-            }
-        )
-
-    return pois
-
-
-def fetch_canakkale_municipal_pois(session: requests.Session) -> list[dict[str, Any]]:
-    all_pois: list[dict[str, Any]] = []
-    for category, cfg in RESOURCES_CANAKKALE.items():
-        try:
-            resp = http_get_retry(session, cfg["url"])
-            fmt = cfg["format"]
-            if fmt == "stops_json":
-                items = parse_stops_json(resp.json())
-            elif fmt == "kiosk_json":
-                items = parse_kiosk_json(resp.json())
-            elif fmt == "kml":
-                default_sub = {
-                    "smart_kiosk": "7/24 Akıllı Vezne (Su Yükleme & Ödeme)",
-                    "wifi": "Ücretsiz Belediye Wi-Fi Noktası",
-                    "assembly": "Afet ve Acil Durum Toplanma Alanı",
-                }.get(category, "Belediye Noktası")
-                items = parse_kml_points(resp.text, category, default_sub)
-            else:
-                items = []
-            print(f"[OK] canakkale/{category}: {len(items)} nokta", file=sys.stderr)
-            all_pois.extend(items)
-        except Exception as exc:  # noqa: BLE001
-            print(f"[WARN] canakkale/{category} çekilemedi: {exc}", file=sys.stderr)
-    return all_pois
-
-
-# ---------------------------------------------------------------------------
 # 81 İl OpenStreetMap Overpass Statik POI Paketleri
 # ---------------------------------------------------------------------------
 
@@ -361,8 +151,8 @@ def fetch_osm_overpass_pois_for_city(
     query = (
         "[out:json][timeout:35];\n(\n"
         f"{bus_clause}"
-        f'  node["amenity"~"^(atm|bank|parking|charging_station|taxi|ferry_terminal|hospital|clinic)$"]({bbox});\n'
-        f'  way["amenity"~"^(parking|hospital|clinic|ferry_terminal)$"]({bbox});\n'
+        f'  node["amenity"~"^(atm|bank|parking|charging_station|taxi|hospital|clinic)$"]({bbox});\n'
+        f'  way["amenity"~"^(parking|hospital|clinic)$"]({bbox});\n'
         ");\nout center tags;\n"
     )
 
@@ -395,7 +185,6 @@ def fetch_osm_overpass_pois_for_city(
         "parking": ("parking", "Otopark"),
         "charging_station": ("ev_charging", "Elektrikli Araç Şarj İstasyonu"),
         "taxi": ("taxi", "Taksi Durağı"),
-        "ferry_terminal": ("ferry", "Feribot / İskele"),
         "hospital": ("health", "Hastane"),
         "clinic": ("health", "Sağlık Kurumu"),
     }
@@ -677,10 +466,7 @@ def fetch_duty_pharmacies_for_city(
 
         if lat is None or lng is None:
             stats["fallbacks"] += 1
-            if city_id == "canakkale" and dist.lower().strip() in CANAKKALE_DISTRICT_CENTERS:
-                fb = CANAKKALE_DISTRICT_CENTERS[dist.lower().strip()]
-            else:
-                fb = (city_cfg["center_lat"], city_cfg["center_lng"])
+            fb = (city_cfg["center_lat"], city_cfg["center_lng"])
             d_lat, d_lng = _radial_offset(idx)
             lat = fb[0] + d_lat
             lng = fb[1] + d_lng
@@ -932,7 +718,7 @@ def main() -> int:
         _write_github_summary("\n".join(summary_lines))
         return 0 if total_pharmacies > 0 or not failed_cities else 1
 
-    # MOD 2: 81 İl Statik OSM (+ Çanakkale Belediye) JSON CDN Paketleri
+    # MOD 2: 81 İl Statik OSM JSON CDN Paketleri
     if args.build_osm_packs:
         target_ids = _resolve_target_cities(all_cities, args.city, all_active=args.all_active)
         out_dir = pathlib.Path(args.out_dir)
@@ -943,30 +729,12 @@ def main() -> int:
         }
         for idx, cid in enumerate(target_ids):
             city_cfg = all_cities[cid]
-            pois: list[dict[str, Any]] = []
-            include_osm_bus = True
-            source_name = SOURCE_NAME_OSM
-            source_license = SOURCE_LICENSE_OSM
-
-            if cid == "canakkale":
-                muni = fetch_canakkale_municipal_pois(session)
-                pois.extend(muni)
-                if any(p["category"] == "bus_stop" for p in muni):
-                    include_osm_bus = False
-                source_name = f"{SOURCE_NAME_BEL} & {SOURCE_NAME_OSM}"
-                source_license = f"{SOURCE_LICENSE_BEL} & {SOURCE_LICENSE_OSM}"
-
-            osm_items = fetch_osm_overpass_pois_for_city(
-                session,
-                city_cfg,
-                include_bus_stops=include_osm_bus,
-            )
-            pois.extend(osm_items)
+            pois = fetch_osm_overpass_pois_for_city(session, city_cfg, include_bus_stops=True)
 
             payload = {
                 "city_id": cid,
-                "source_name": source_name,
-                "source_license": source_license,
+                "source_name": SOURCE_NAME_OSM,
+                "source_license": SOURCE_LICENSE_OSM,
                 "source_url": "https://www.openstreetmap.org/",
                 "generated_at": manifest["generated_at"],
                 "count": len(pois),
@@ -992,28 +760,22 @@ def main() -> int:
         )
         return 0
 
-    # MOD 3: Tek Şehir Yerel Asset Üretimi (varsayılan: Çanakkale)
+    # MOD 3: Tek Şehir JSON Üretimi (81 İl OSM Standart)
     cid = args.city.strip()
     if cid not in all_cities:
         print(f"Bilinmeyen şehir: {cid}", file=sys.stderr)
         return 1
     city_cfg = all_cities[cid]
-    pois = []
-    include_osm_bus = True
-    if cid == "canakkale":
-        pois.extend(fetch_canakkale_municipal_pois(session))
-        if any(p["category"] == "bus_stop" for p in pois):
-            include_osm_bus = False
-    pois.extend(fetch_osm_overpass_pois_for_city(session, city_cfg, include_bus_stops=include_osm_bus))
+    pois = fetch_osm_overpass_pois_for_city(session, city_cfg, include_bus_stops=True)
     if not pois:
         print("Hiç POI çekilemedi.", file=sys.stderr)
         return 1
 
     payload = {
         "city_id": cid,
-        "source_name": f"{SOURCE_NAME_BEL} & {SOURCE_NAME_OSM}" if cid == "canakkale" else SOURCE_NAME_OSM,
-        "source_license": f"{SOURCE_LICENSE_BEL} & {SOURCE_LICENSE_OSM}" if cid == "canakkale" else SOURCE_LICENSE_OSM,
-        "source_url": "https://acikveri.canakkale.bel.tr/" if cid == "canakkale" else "https://www.openstreetmap.org/",
+        "source_name": SOURCE_NAME_OSM,
+        "source_license": SOURCE_LICENSE_OSM,
+        "source_url": "https://www.openstreetmap.org/",
         "count": len(pois),
         "items": pois,
     }

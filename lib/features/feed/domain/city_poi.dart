@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,7 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/geo_utils.dart';
 
-/// Şehir haritasında açılıp kapanabilen pratik nokta (POI) katmanları (81 İl uyumlu).
+/// Şehir haritasında açılıp kapanabilen standart 81 il nokta (POI) katmanları.
 enum PoiCategory {
   dutyPharmacy(
     'duty_pharmacy',
@@ -52,48 +51,12 @@ enum PoiCategory {
     Icons.local_taxi_outlined,
     Color(0xFFCA8A04),
   ),
-  ferry(
-    'ferry',
-    'Feribot & İskeleler',
-    'Feribot',
-    Icons.directions_boat_outlined,
-    Color(0xFF0369A1),
-  ),
   health(
     'health',
     'Hastane & Sağlık',
     'Sağlık',
     Icons.local_hospital_outlined,
     Color(0xFFDC2626),
-  ),
-  // Opsiyonel belediye açık veri katmanları (verisi olan şehirlerde otomatik çıkar)
-  kentKart(
-    'kent_kart',
-    'Ulaşım Kartı Bayileri',
-    'Ulaşım Kartı',
-    Icons.credit_card_outlined,
-    Color(0xFF0E7C66),
-  ),
-  smartKiosk(
-    'smart_kiosk',
-    'Akıllı Vezne',
-    'Belediye Vezne',
-    Icons.water_drop_outlined,
-    Color(0xFF0284C7),
-  ),
-  wifi(
-    'wifi',
-    'Belediye Wi-Fi',
-    'Wi-Fi',
-    Icons.wifi_rounded,
-    Color(0xFF7C3AED),
-  ),
-  assembly(
-    'assembly',
-    'Afet Toplanma Alanları',
-    'Toplanma',
-    Icons.shield_outlined,
-    Color(0xFFD97706),
   );
 
   const PoiCategory(
@@ -205,10 +168,9 @@ class CityPoiBundle {
     return (poi: best, estimate: GeoUtils.estimateTravel(origin, best.point));
   }
 
-  /// 81 il uyumlu çok katmanlı yükleyici:
-  /// 1) Supabase `city_pois` (günlük nöbetçi eczaneler + varsa şehir belediye verileri)
+  /// 81 il standart iki katmanlı yükleyici:
+  /// 1) Supabase `city_pois` (günlük nöbetçi eczaneler)
   /// 2) Şehir bazlı statik OSM JSON CDN (`/pois/{cityId}.json`, 7 gün yerel önbellekli)
-  /// 3) Çevrimdışı / ilk kurulum yedeği (varsa yerel asset)
   static Future<CityPoiBundle?> loadLiveOrAsset({
     required SupabaseClient client,
     required String cityId,
@@ -217,14 +179,11 @@ class CityPoiBundle {
     final results = await Future.wait<dynamic>([
       _fetchLiveSupabasePois(client, cityId),
       _loadCdnPack(cityId, prefs: prefs),
-      loadForCity(cityId),
     ]);
 
     final liveItems = results[0] as List<CityPoi>;
-    final cdnBundle = results[1] as CityPoiBundle?;
-    final assetBundle = results[2] as CityPoiBundle?;
+    final staticBundle = results[1] as CityPoiBundle?;
 
-    final staticBundle = cdnBundle ?? assetBundle;
     if (liveItems.isEmpty && staticBundle == null) return null;
     if (liveItems.isEmpty) return staticBundle;
     if (staticBundle == null) {
@@ -344,17 +303,6 @@ class CityPoiBundle {
         sourceLicense: (decoded['source_license'] as String?) ?? 'ODbL',
         items: parsed,
       );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Yerel paket yedeği (yalnızca asset mevcutsa kullanılır).
-  static Future<CityPoiBundle?> loadForCity(String cityId) async {
-    if (cityId != 'canakkale') return null;
-    try {
-      final raw = await rootBundle.loadString('assets/data/canakkale_pois.json');
-      return _parseBundleJson(raw, cityId);
     } catch (_) {
       return null;
     }

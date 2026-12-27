@@ -168,7 +168,7 @@ abstract class FeedPost with _$FeedPost {
     return stripFragment ? uri.removeFragment().toString() : uri.toString();
   }
 
-  /// İlanın haritada gösterilecek koordinatı (`meta.lat/lng` -> harita URL'si -> bilinen mekan/ilçe).
+  /// İlanın haritada gösterilecek koordinatı (`meta.lat/lng` -> harita URL'si).
   GeoPoint? get coordinates {
     final lat = (meta['lat'] as num?)?.toDouble();
     final lng = (meta['lng'] as num?)?.toDouble();
@@ -176,34 +176,13 @@ abstract class FeedPost with _$FeedPost {
       return GeoPoint(lat, lng);
     }
 
-    final fromUrl = GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl);
-    if (fromUrl != null) return fromUrl;
-
-    if (cityId == 'canakkale') {
-      return GeoUtils.resolveKnownCanakkaleLocation(
-        venueName: eventLocationName,
-        businessName: businessName,
-        address: businessAddress,
-        district: district,
-      )?.point;
-    }
-    return null;
+    return GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl);
   }
 
-  /// Koordinatın kesin mekan/GPS verisinden gelip gelmediğini belirtir (ilçe merkezi tahmini değil).
+  /// Koordinatın kesin mekan/GPS verisinden gelip gelmediğini belirtir.
   bool get hasExactCoordinates {
     if (meta['lat'] is num && meta['lng'] is num) return true;
-    if (GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl) != null) return true;
-    if (cityId == 'canakkale') {
-      final resolved = GeoUtils.resolveKnownCanakkaleLocation(
-        venueName: eventLocationName,
-        businessName: businessName,
-        address: businessAddress,
-        district: district,
-      );
-      return resolved?.isExact ?? false;
-    }
-    return false;
+    return GeoUtils.parseCoordinatesFromUrl(effectiveMapsUrl) != null;
   }
 
   String? _nonEmpty(String? v) {

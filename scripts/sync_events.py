@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """
-Locale — Günlük Etkinlik Senkronizasyon Betiği.
+Locale — Türkiye Geneli 81 İl Günlük Etkinlik Senkronizasyon Betiği.
 
-Desteklenen kaynaklar (öncelik sırası):
-  1. belediye    — Çanakkale Belediyesi aylık kültür-sanat programları (HTML)
-  2. comu        — ÇOMÜ duyurular (HTML + etkinlik anahtar kelime filtresi)
-  3. enjoyvent   — Enjoyvent Public API (JSON, anahtarsız, çok şehirli)
-  4. etkinlikio  — Etkinlik.io RSS (XML, anahtarsız, çok şehirli)
+Desteklenen 81 il standart kaynakları (öncelik sırası):
+  1. enjoyvent   — Enjoyvent Public API (JSON, anahtarsız, 81 il)
+  2. etkinlikio  — Etkinlik.io RSS (XML, anahtarsız, 81 il)
 
 Kullanım:
   python scripts/sync_events.py --dry-run --output /tmp/events.json
-  python scripts/sync_events.py --city canakkale --sources enjoyvent,etkinlikio
+  python scripts/sync_events.py --city all-active --sources enjoyvent,etkinlikio
 """
 
 from __future__ import annotations
@@ -44,12 +42,8 @@ USER_AGENT = (
 )
 
 SOURCE_PRIORITY = {
-    "belediye": 1,
-    "comu": 2,
-    "biletimgo": 3,
-    "enjoyvent": 4,
-    "bilettakvimi": 5,
-    "etkinlikio": 6,
+    "enjoyvent": 1,
+    "etkinlikio": 2,
 }
 
 TR_MONTHS = {
@@ -625,249 +619,6 @@ def fetch_etkinlikio(
     return parse_etkinlikio_rss(resp.text, city_id, city_cfg)
 
 
-def parse_belediye_program_html(
-    html_text: str,
-    article_url: str,
-    city_id: str,
-    city_cfg: dict[str, Any],
-    now_utc: dt.datetime | None = None,
-) -> list[SyncedEvent]:
-    """Çanakkale Belediyesi aylık kültür-sanat program sayfasından etkinlik bloklarını ayıklar."""
-    soup = BeautifulSoup(html_text, "html.parser")
-    og_image_tag = soup.find("meta", attrs={"property": "og:image"})
-    og_image = sanitize_image_url(
-        og_image_tag.get("content") if og_image_tag else None
-    )
-
-    for tag in soup.find_all(["script", "style", "nav", "header", "footer"]):
-        tag.decompose()
-
-    content = soup.find("article") or soup.find("main") or soup.body
-    if content is None:
-        return []
-
-    lines = [
-        clean_whitespace(el.get_text(" "))
-        for el in content.find_all(["p", "h2", "h3", "h4", "li"])
-    ]
-    lines = [ln for ln in lines if ln]
-
-    results: list[SyncedEvent] = []
-    title_lines: list[str] = []
-    block_lines: list[str] = []
-
-    subtitle_prefix_re = re.compile(
-        r"^(Şef|Yöneten|Yazan|Konuşmacı|Konuk|Eğitmen|Moderatör)\s*[:\-]",
-        re.I,
-    )
-
-    def flush_block() -> None:
-        nonlocal title_lines, block_lines
-        if not title_lines or not block_lines:
-            title_lines = []
-            block_lines = []
-            return
-
-        # "Şef: ..." gibi alt satırları tek başına başlık yapma; üst başlıkla birleştir.
-        if len(title_lines) >= 2 and subtitle_prefix_re.match(title_lines[-1]):
-            raw_title = f"{title_lines[-2]} ({title_lines[-1]})"
-        else:
-            raw_title = title_lines[-1]
-
-        joined = " | ".join(block_lines)
-        start_dt = parse_turkish_date_time(joined)
-        if start_dt and is_within_sync_window(start_dt, now_utc=now_utc):
-            place_match = re.search(
-                r"(?:Yer|Mekân|Mekan)\s*[:\-]\s*([^|\n]{3,90})",
-                joined,
-                flags=re.I,
-            )
-            venue_name = (
-                clean_whitespace(
-                    re.split(
-                        r"\b(?:Saat|Tarih|Sergi\s+Süresi|Açılış|Katılım)\s*[:\-]",
-                        place_match.group(1),
-                        flags=re.I,
-                    )[0]
-                )
-                if place_match
-                else "Çanakkale Belediyesi Kültür Merkezi"
-            )
-            district = resolve_district(city_cfg, venue_name, joined)
-            is_free = (
-                "ücretsiz" in joined.lower()
-                or "ucretsiz" in joined.lower()
-                or "ücretli" not in joined.lower()
-            )
-            slug = slugify(f"{raw_title}-{start_dt.strftime('%Y%m%d')}")
-            source_url = f"{article_url}#{slug}"
-            desc_body = " • ".join(block_lines)
-            results.append(
-                SyncedEvent(
-                    source="belediye",
-                    business_key="belediye",
-                    city_id=city_id,
-                    district=district,
-                    title=clamp_title(raw_title),
-                    description=build_attributed_description(
-                        desc_body,
-                        "Çanakkale Belediyesi",
-                        article_url,
-                    ),
-                    event_start_at=start_dt,
-                    expires_at=start_dt + dt.timedelta(hours=6),
-                    source_url=source_url,
-                    source_label="Çanakkale Belediyesi",
-                    price_type="free" if is_free else "paid",
-                    price_text="Ücretsiz" if is_free else "Ücretli (Detay kaynak sitede)",
-                    location_name=venue_name,
-                    location_maps_url=build_maps_url(venue_name, city_cfg["name"]),
-                    image_url=og_image,
-                )
-            )
-
-        title_lines = []
-        block_lines = []
-
-    meta_re = re.compile(
-        r"^(Tarih|Saat|Yer|Mekân|Mekan|Açılış|Sergi\s+Süresi|Katılım|Not)\s*[:\-]",
-        re.I,
-    )
-
-    for line in lines:
-        if meta_re.match(line) or parse_turkish_date_time(line):
-            block_lines.append(line)
-        else:
-            if block_lines and title_lines:
-                flush_block()
-            if 4 <= len(line) <= 100 and not line.lower().startswith("kaynak"):
-                title_lines.append(line)
-                if len(title_lines) > 2:
-                    title_lines = title_lines[-2:]
-
-    flush_block()
-    return results
-
-
-def fetch_belediye(
-    session: requests.Session,
-    city_id: str,
-    city_cfg: dict[str, Any],
-) -> list[SyncedEvent]:
-    if not city_cfg.get("belediye_enabled"):
-        return []
-
-    list_url = "https://www.canakkale.bel.tr/tr/sayfa/1140-tum-haberler"
-    # Site içi POST arama ile aylık kültür-sanat programlarını bul.
-    resp = session.post(
-        list_url,
-        data={"araKelime": "Kültür Sanat Etkinlikleri"},
-        timeout=20,
-    )
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "html.parser")
-
-    candidate_urls: list[str] = []
-    for a in soup.find_all("a", href=True):
-        href = a["href"]
-        text = clean_whitespace(a.get_text(" ")).lower()
-        if "kultur-sanat-etkinlik" in href.lower() or "kültür sanat etkinlik" in text:
-            full_url = urllib.parse.urljoin("https://www.canakkale.bel.tr/", href)
-            if full_url not in candidate_urls:
-                candidate_urls.append(full_url)
-
-    events: list[SyncedEvent] = []
-    for url in candidate_urls[:2]:
-        time.sleep(0.5)
-        art_resp = http_get_with_retry(session, url)
-        events.extend(parse_belediye_program_html(art_resp.text, url, city_id, city_cfg))
-    return events
-
-
-def fetch_comu(
-    session: requests.Session,
-    city_id: str,
-    city_cfg: dict[str, Any],
-) -> list[SyncedEvent]:
-    if not city_cfg.get("comu_enabled"):
-        return []
-
-    base_url = "https://www.comu.edu.tr/"
-    events: list[SyncedEvent] = []
-    seen_links: set[str] = set()
-
-    for page in (1, 2):
-        list_url = f"{base_url}duyurular.html" if page == 1 else f"{base_url}duyurular-{page}.html"
-        resp = http_get_with_retry(session, list_url)
-        soup = BeautifulSoup(resp.text, "html.parser")
-
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            if "duyuru-" not in href:
-                continue
-            title = clean_whitespace(a.get_text(" "))
-            if len(title) < 4:
-                continue
-            lower_title = title.lower()
-            if not any(kw in lower_title for kw in COMU_EVENT_KEYWORDS):
-                continue
-
-            full_url = urllib.parse.urljoin(base_url, href)
-            if full_url in seen_links:
-                continue
-            seen_links.add(full_url)
-
-            time.sleep(0.4)
-            try:
-                det_resp = http_get_with_retry(session, full_url, retries=2)
-            except Exception:
-                continue
-
-            det_soup = BeautifulSoup(det_resp.text, "html.parser")
-            og_img = det_soup.find("meta", attrs={"property": "og:image"})
-            image_url = sanitize_image_url(
-                urllib.parse.urljoin(base_url, og_img["content"])
-                if og_img and og_img.get("content")
-                else None
-            )
-            body_el = (
-                det_soup.find("div", class_=re.compile(r"content|detay|haber|duyuru", re.I))
-                or det_soup.find("article")
-                or det_soup.body
-            )
-            body_text = clean_whitespace(body_el.get_text(" ")) if body_el else ""
-            start_dt = parse_turkish_date_time(body_text) or parse_turkish_date_time(title)
-            if not start_dt or not is_within_sync_window(start_dt):
-                continue
-
-            district = resolve_district(city_cfg, title, body_text)
-            events.append(
-                SyncedEvent(
-                    source="comu",
-                    business_key="comu",
-                    city_id=city_id,
-                    district=district,
-                    title=clamp_title(title),
-                    description=build_attributed_description(
-                        body_text[:1200],
-                        "ÇOMÜ",
-                        full_url,
-                    ),
-                    event_start_at=start_dt,
-                    expires_at=start_dt + dt.timedelta(hours=6),
-                    source_url=full_url,
-                    source_label="ÇOMÜ",
-                    price_type="free",
-                    price_text="Ücretsiz",
-                    location_name="ÇOMÜ Yerleşkesi",
-                    location_maps_url=build_maps_url("ÇOMÜ Terzioğlu Yerleşkesi", city_cfg["name"]),
-                    image_url=image_url,
-                )
-            )
-
-    return events
-
-
 # ---------------------------------------------------------------------------
 # Kaynaklar Arası Tekilleştirme (Deduplication)
 # ---------------------------------------------------------------------------
@@ -1092,10 +843,6 @@ def load_all_city_configs(config_dir: pathlib.Path | None = None) -> dict[str, d
                 "center_lng": center_lng,
                 "enjoyvent_city_slug": c.get("enjoyvent_slug") or cid,
                 "etkinlikio_city_id": c.get("etkinlikio_city_id"),
-                "belediye_enabled": False,
-                "comu_enabled": False,
-                "biletimgo_venues": [],
-                "bilettakvimi_venues": [],
                 "venue_district_keywords": {},
                 "ghost_businesses": {
                     "tickets": {
@@ -1261,173 +1008,6 @@ def _extract_offer_url(offers: Any) -> str | None:
     return None
 
 
-def fetch_biletimgo_venues(
-    session: requests.Session,
-    city_id: str,
-    city_cfg: dict[str, Any],
-) -> list[SyncedEvent]:
-    venues = city_cfg.get("biletimgo_venues") or []
-    if not venues:
-        return []
-
-    results: list[SyncedEvent] = []
-    for venue in venues:
-        venue_url = venue["url"]
-        venue_name = venue["name"]
-        venue_district = venue.get("district") or city_cfg["default_district"]
-        lat = venue.get("lat")
-        lng = venue.get("lng")
-
-        resp = http_get_with_retry(session, venue_url)
-        soup = BeautifulSoup(resp.text, "html.parser")
-
-        detail_links: list[str] = []
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            if "/etkinlik/" not in href:
-                continue
-            full_url = urllib.parse.urljoin("https://www.biletimgo.com/", href)
-            if full_url not in detail_links:
-                detail_links.append(full_url)
-
-        for link in detail_links[:15]:
-            time.sleep(0.3)
-            try:
-                det_resp = http_get_with_retry(session, link, retries=2)
-            except Exception:
-                continue
-            ld_events = _extract_jsonld_events(det_resp.text)
-            if not ld_events:
-                continue
-            ev = ld_events[0]
-            title = clamp_title(ev.get("name") or "")
-            start_dt = _parse_iso_dt_tr(ev.get("startDate"))
-            if len(title) < 3 or not start_dt or not is_within_sync_window(start_dt):
-                continue
-
-            end_dt = _parse_iso_dt_tr(ev.get("endDate"))
-            expires_dt = end_dt if (end_dt and end_dt >= start_dt) else (start_dt + dt.timedelta(hours=6))
-            raw_img = ev.get("image")
-            if isinstance(raw_img, list) and raw_img:
-                raw_img = raw_img[0]
-            if isinstance(raw_img, dict):
-                raw_img = raw_img.get("url")
-            image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
-
-            price_type, price_text = _extract_offer_price(ev.get("offers"))
-            ticket_url = _extract_offer_url(ev.get("offers")) or link
-            raw_desc = clean_whitespace(
-                BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
-            )
-            desc_body = raw_desc or f"{title} — {venue_name} etkinliği."
-
-            results.append(
-                SyncedEvent(
-                    source="biletimgo",
-                    business_key="tickets",
-                    city_id=city_id,
-                    district=venue_district,
-                    title=title,
-                    description=build_attributed_description(desc_body, "BiletimGO", link),
-                    event_start_at=start_dt,
-                    expires_at=expires_dt,
-                    source_url=link,
-                    source_label="BiletimGO",
-                    price_type=price_type,
-                    price_text=price_text,
-                    location_name=venue_name,
-                    location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
-                    image_url=image_url,
-                    ticket_url=ticket_url,
-                )
-            )
-    return results
-
-
-def fetch_bilettakvimi_venues(
-    session: requests.Session,
-    city_id: str,
-    city_cfg: dict[str, Any],
-) -> list[SyncedEvent]:
-    venues = city_cfg.get("bilettakvimi_venues") or []
-    if not venues:
-        return []
-
-    results: list[SyncedEvent] = []
-    for venue in venues:
-        venue_url = venue["url"]
-        venue_name = venue["name"]
-        venue_district = venue.get("district") or city_cfg["default_district"]
-        lat = venue.get("lat")
-        lng = venue.get("lng")
-
-        resp = http_get_with_retry(session, venue_url)
-        soup = BeautifulSoup(resp.text, "html.parser")
-
-        detail_links: list[str] = []
-        city_prefix = f"/{city_id}/"
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            if city_prefix not in href or href.rstrip("/").endswith(f"/{city_id}"):
-                continue
-            full_url = urllib.parse.urljoin("https://bilettakvimi.com/", href)
-            if full_url not in detail_links:
-                detail_links.append(full_url)
-
-        for link in detail_links[:15]:
-            time.sleep(0.3)
-            try:
-                det_resp = http_get_with_retry(session, link, retries=2)
-            except Exception:
-                continue
-            ld_events = _extract_jsonld_events(det_resp.text)
-            if not ld_events:
-                continue
-            ev = ld_events[0]
-            title = clamp_title(ev.get("name") or "")
-            start_dt = _parse_iso_dt_tr(ev.get("startDate"))
-            if len(title) < 3 or not start_dt or not is_within_sync_window(start_dt):
-                continue
-
-            end_dt = _parse_iso_dt_tr(ev.get("endDate"))
-            expires_dt = end_dt if (end_dt and end_dt >= start_dt) else (start_dt + dt.timedelta(hours=6))
-            raw_img = ev.get("image")
-            if isinstance(raw_img, list) and raw_img:
-                raw_img = raw_img[0]
-            if isinstance(raw_img, dict):
-                raw_img = raw_img.get("url")
-            image_url = sanitize_image_url(raw_img if isinstance(raw_img, str) else None)
-
-            price_type, price_text = _extract_offer_price(ev.get("offers"))
-            ticket_url = _extract_offer_url(ev.get("offers")) or link
-            raw_desc = clean_whitespace(
-                BeautifulSoup(str(ev.get("description") or ""), "html.parser").get_text(" ")
-            )
-            desc_body = raw_desc or f"{title} — {venue_name} etkinliği."
-
-            results.append(
-                SyncedEvent(
-                    source="bilettakvimi",
-                    business_key="tickets",
-                    city_id=city_id,
-                    district=venue_district,
-                    title=title,
-                    description=build_attributed_description(desc_body, "Bilet Takvimi", link),
-                    event_start_at=start_dt,
-                    expires_at=expires_dt,
-                    source_url=link,
-                    source_label="Bilet Takvimi",
-                    price_type=price_type,
-                    price_text=price_text,
-                    location_name=venue_name,
-                    location_maps_url=build_maps_url(venue_name, city_cfg["name"], lat=lat, lon=lng),
-                    image_url=image_url,
-                    ticket_url=ticket_url,
-                )
-            )
-    return results
-
-
 def sync_single_city(
     session: requests.Session,
     city_id: str,
@@ -1454,13 +1034,7 @@ def sync_single_city(
 
     for src in requested_sources:
         try:
-            if src == "belediye":
-                fetched = fetch_belediye(session, city_id, city_cfg)
-            elif src == "comu":
-                fetched = fetch_comu(session, city_id, city_cfg)
-            elif src == "biletimgo":
-                fetched = fetch_biletimgo_venues(session, city_id, city_cfg)
-            elif src == "enjoyvent":
+            if src == "enjoyvent":
                 fetched = fetch_enjoyvent(
                     session,
                     city_id,
@@ -1469,8 +1043,6 @@ def sync_single_city(
                     existing_source_urls=existing_url_set,
                     max_new_details=max_new_details,
                 )
-            elif src == "bilettakvimi":
-                fetched = fetch_bilettakvimi_venues(session, city_id, city_cfg)
             elif src == "etkinlikio":
                 fetched = fetch_etkinlikio(session, city_id, city_cfg)
             else:
@@ -1511,12 +1083,12 @@ def main() -> int:
     parser.add_argument(
         "--city",
         default="all-active",
-        help="Şehir slug, virgüllü liste (ör. canakkale,istanbul) veya 'all-active' (varsayılan: all-active)",
+        help="Şehir slug, virgüllü liste (ör. izmir,istanbul) veya 'all-active' (varsayılan: all-active)",
     )
     parser.add_argument(
         "--sources",
-        default="belediye,comu,biletimgo,enjoyvent,bilettakvimi,etkinlikio",
-        help="Virgülle ayrılmış kaynak listesi",
+        default="enjoyvent,etkinlikio",
+        help="Virgülle ayrılmış 81 il standart kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
     parser.add_argument("--no-details", action="store_true", help="Enjoyvent detay çağrılarını atla")

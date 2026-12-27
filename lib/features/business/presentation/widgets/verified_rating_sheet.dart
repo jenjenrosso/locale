@@ -45,20 +45,8 @@ Future<bool> runVerifiedQrCheckin({
     return false;
   }
 
-  // İşletmenin kesin koordinatı (harita URL veya bilinen mekân) varsa GPS yakınlığını doğrula.
-  final exactPoint = GeoUtils.parseCoordinatesFromUrl(business.mapsUrl) ??
-      (business.cityId == 'canakkale'
-          ? () {
-              final resolved = GeoUtils.resolveKnownCanakkaleLocation(
-                businessName: business.name,
-                address: business.address,
-                district: business.district,
-              );
-              return (resolved != null && resolved.isExact)
-                  ? resolved.point
-                  : null;
-            }()
-          : null);
+  // Kesin koordinat (harita URL) varsa GPS yakınlığını doğrula.
+  final exactPoint = GeoUtils.parseCoordinatesFromUrl(business.mapsUrl);
 
   var verifiedVia = 'qr_only';
 
