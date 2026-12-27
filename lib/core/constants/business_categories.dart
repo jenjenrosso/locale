@@ -241,6 +241,26 @@ enum EventTopicFilter {
     'Atölye / Söyleşi',
     Icons.groups_outlined,
     ['atölye', 'atolye', 'söyleşi', 'soylesi', 'panel', 'konferans', 'seminer'],
+  ),
+  sports(
+    'Spor / Doğa',
+    Icons.directions_run_rounded,
+    [
+      'spor',
+      'maraton',
+      'koşu',
+      'kosu',
+      'yürüyüş',
+      'yuruyus',
+      'bisiklet',
+      'pilates',
+      'yoga',
+      'doğa',
+      'doga',
+      'trail',
+      'turnuva',
+      'trekking',
+    ],
   );
 
   const EventTopicFilter(this.label, this.icon, this.keywords);

@@ -65,6 +65,9 @@ class FeedRepository {
           clauses.add('title.ilike.%$kw%');
           clauses.add('description.ilike.%$kw%');
         }
+        if (eventTopicFilter == EventTopicFilter.sports) {
+          clauses.add('business_category.eq.${BusinessCategory.sporSalonu.value}');
+        }
         query = query.or(clauses.join(','));
       }
     }
