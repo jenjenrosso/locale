@@ -276,6 +276,7 @@ API_ADAPTERS = {
     "izmir_openapi",
     "izmir_acikveri",
     "ics_calendar",
+    "ics_monthly",
     "konya_nextjs",
     "samsun_api",
     "hatay_api",
@@ -285,6 +286,12 @@ API_ADAPTERS = {
     "kultur_istanbul_ajax",
     "akm_api",
     "ibb_strapi",
+    "operabale_api",
+    "balcova_api",
+    "selcuk_api",
+    "tribe_events_api",
+    "gebze_json",
+    "kocaeli_muze_api",
 }
 
 SSR_ADAPTERS = {"ssr_calendar"}
@@ -678,11 +685,12 @@ def _http_get_soft(
     params: dict[str, Any] | None = None,
     timeout: float | tuple[float, float] = (5, 10),
     retries: int = 2,
+    verify: bool = True,
 ) -> requests.Response:
     last_exc: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
-            resp = session.get(url, params=params, timeout=timeout)
+            resp = session.get(url, params=params, timeout=timeout, verify=verify)
             resp.raise_for_status()
             return resp
         except Exception as exc:
@@ -1610,7 +1618,9 @@ def parse_ssr_calendar(
 
         loc = _extract_card_location(card, card_text, default_loc)
         img_url = _extract_card_image(card, base_url)
-        p_type, p_text = detect_price_info(card_text, default_municipal_free=True)
+        default_free = source_cfg.get("default_price_type", "free") != "paid"
+        p_type, p_text = detect_price_info(card_text, default_municipal_free=default_free)
+        ticket_url = full_url if p_type == "paid" else None
 
         ev = _build_event(
             source="official_ssr",
@@ -1628,6 +1638,7 @@ def parse_ssr_calendar(
             price_type=p_type,
             price_text=p_text,
             image_url=img_url,
+            ticket_url=ticket_url,
             now_utc=now_utc,
         )
         if ev:
@@ -1848,6 +1859,51 @@ def _fetch_single_api_source(
     if adapter == "ibb_strapi":
         resp = _http_get_soft(session, url)
         return parse_ibb_strapi(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "ics_monthly":
+        now = (now_utc or dt.datetime.now(UTC_TZ)).astimezone(TR_TZ)
+        all_evs = []
+        year, month = now.year, now.month
+        for _ in range(3):
+            m_url = url.format(year=year, month=month)
+            try:
+                resp = _http_get_soft(session, m_url, timeout=(4, 8), retries=1)
+                resp.encoding = resp.encoding or "utf-8"
+                all_evs.extend(parse_ics_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc))
+            except Exception:
+                pass
+            month += 1
+            if month > 12:
+                month = 1
+                year += 1
+        return all_evs
+
+    if adapter == "operabale_api":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_operabale_api(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "balcova_api":
+        resp = _http_get_soft(session, url)
+        return parse_balcova_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "selcuk_api":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_selcuk_api(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "tribe_events_api":
+        resp = _http_get_soft(session, url)
+        return parse_tribe_events_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "gebze_json":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_gebze_json(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "kocaeli_muze_api":
+        resp = _http_get_soft(session, url)
+        return parse_kocaeli_muze_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
 
     return []
 
@@ -2128,9 +2184,360 @@ def parse_ibb_strapi(
     return results
 
 
+def parse_operabale_api(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Devlet Opera ve Balesi ulusal temsil API'si (6 il: Ankara, İstanbul, İzmir, Antalya, Mersin, Samsun)."""
+    import sync_events as se
+
+    target_city_norm = se.normalize_tr_key(city_cfg["name"])
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        mudurluk = _clean(it.get("mudurlukAdi"))
+        if not mudurluk or se.normalize_tr_key(mudurluk) != target_city_norm:
+            continue
+        title = _clean(it.get("eserAdi"))
+        if not title:
+            continue
+        start_dt = _parse_iso_dt(it.get("oyunTarihi"))
+        if start_dt is None:
+            continue
+        seo = _clean(it.get("seoUrl"))
+        ev_url = f"https://www.operabale.gov.tr/eser/{seo}" if seo else "https://www.operabale.gov.tr/program"
+        sahne = _clean(it.get("sahneAdi")) or city_cfg["name"]
+        grup = _clean(it.get("eserAnaGrupAdi"))
+        konu = _clean(it.get("eserKonu"))
+        body = f"{f'Kategori: {grup}. ' if grup else ''}{konu or f'{title} — {sahne}.'}"
+        afisler = it.get("afisler") or []
+        img = afisler[0] if isinstance(afisler, list) and afisler and isinstance(afisler[0], str) else None
+        day_tag = start_dt.astimezone(TR_TZ).strftime("%Y-%m-%d-%H%M")
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body,
+            start_utc=start_dt,
+            end_utc=None,
+            source_url=f"{ev_url}#{day_tag}",
+            location_name=sahne,
+            price_type="paid",
+            price_text="Bilet bilgisi operabale.gov.tr'de",
+            image_url=img,
+            ticket_url=ev_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_balcova_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    base = "https://www.balcova.bel.tr"
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("startDate"))
+        end_dt = _parse_iso_dt(it.get("endDate"))
+        if start_dt is None:
+            continue
+        # Saat bilgisi varsa uygula
+        time_raw = _clean(it.get("time"))
+        tm = re.match(r"^(\d{1,2})[:.](\d{2})$", time_raw)
+        if tm:
+            tr_s = start_dt.astimezone(TR_TZ).replace(hour=int(tm.group(1)), minute=int(tm.group(2)))
+            start_dt = tr_s.astimezone(UTC_TZ)
+        if end_dt and end_dt <= start_dt:
+            end_dt = None
+
+        slug = _clean(it.get("slug"))
+        ev_url = f"{base}/etkinlikler/{slug}" if slug else f"{base}/etkinlikler#{it.get('_id')}"
+        raw_desc = it.get("content") or it.get("description") or ""
+        desc_plain = _clean(BeautifulSoup(str(raw_desc), "html.parser").get_text(" ")) if raw_desc else ""
+        img = it.get("image")
+        if isinstance(img, str) and img.startswith("/"):
+            img = urllib.parse.urljoin(base, img)
+        p_type, p_text = detect_price_info(
+            f"{title} {desc_plain}",
+            is_free_flag=it.get("isFree") if isinstance(it.get("isFree"), bool) else None,
+            default_municipal_free=True,
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc_plain,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=_clean(it.get("location")) or "Balçova",
+            district_hint="Balçova",
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img if isinstance(img, str) else None,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_selcuk_api(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    base = "https://www.selcuk.bel.tr"
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        date_text = f"{it.get('eventDay') or ''} {it.get('eventMonth') or ''} {it.get('eventYear') or ''} {it.get('eventTime') or ''}"
+        parsed = parse_turkish_date_range(date_text, now_utc=now_utc)
+        if parsed is None:
+            continue
+        raw_link = (it.get("link") or "").strip()
+        ev_url = urllib.parse.urljoin(base, raw_link) if raw_link else f"{base}/etkinlikler#{urllib.parse.quote(title)}"
+        img = it.get("image")
+        if isinstance(img, str) and img.startswith("/"):
+            img = urllib.parse.urljoin(base, img)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=f"{_clean(it.get('eventType'))}: {title} — {_clean(it.get('location')) or 'Selçuk'}.",
+            start_utc=parsed[0],
+            end_utc=parsed[1],
+            source_url=ev_url,
+            location_name=_clean(it.get("location")) or "Selçuk",
+            district_hint="Selçuk",
+            price_type="free",
+            price_text="Ücretsiz / Detay kaynak sitede",
+            image_url=img if isinstance(img, str) else None,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_tribe_events_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """WordPress The Events Calendar (Tribe Events v1 REST API)."""
+    items = payload.get("events") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    default_free = source_cfg.get("default_price_type", "free") != "paid"
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("start_date"))
+        end_dt = _parse_iso_dt(it.get("end_date"))
+        if start_dt is None:
+            continue
+        ev_url = (it.get("url") or "").strip() or source_cfg.get("site_url", "")
+        raw_desc = it.get("description") or ""
+        desc_plain = _clean(BeautifulSoup(str(raw_desc), "html.parser").get_text(" ")) if raw_desc else ""
+        venue = it.get("venue") if isinstance(it.get("venue"), dict) else {}
+        loc = _clean(venue.get("venue") or venue.get("address")) or source_cfg.get("district") or city_cfg["name"]
+        img = it.get("image")
+        img_url = img.get("url") if isinstance(img, dict) else (img if isinstance(img, str) else None)
+        p_type, p_text = detect_price_info(
+            f"{title} {desc_plain}",
+            price_value=it.get("cost"),
+            default_municipal_free=default_free,
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc_plain[:800],
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            district_hint=source_cfg.get("district"),
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            ticket_url=ev_url if p_type == "paid" else None,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_gebze_json(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    base = "https://www.gebze.bel.tr/"
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("baslik"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        tarih = _clean(it.get("tarih"))
+        saat = _clean(it.get("saat")) or "19:00"
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", tarih):
+            continue
+        start_dt = _parse_iso_dt(f"{tarih}T{saat[:5]}:00")
+        if start_dt is None:
+            continue
+        raw_url = (it.get("url") or "").strip()
+        ev_url = urllib.parse.urljoin(base, raw_url) if raw_url else f"{base}etkinlik.html#gebze-{it.get('id')}"
+        img = (it.get("resim") or "").strip()
+        img_url = urllib.parse.urljoin(base, img) if img else None
+        kat = _clean(it.get("kategori"))
+        aciklama = _clean(it.get("aciklama"))
+        body = f"{f'Kategori: {kat}. ' if kat else ''}{aciklama or title}"
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body,
+            start_utc=start_dt,
+            end_utc=None,
+            source_url=ev_url,
+            location_name=_clean(it.get("konum")) or "Gebze",
+            district_hint="Gebze",
+            price_type="free",
+            price_text="Ücretsiz / Detay kaynak sitede",
+            image_url=img_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_kocaeli_muze_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = ((payload.get("model") or {}).get("list")) if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://www.kocaelimuze.com/etkinlikler/")
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("atolyeAdi"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        acilis = str(it.get("acilisTarihi") or "").strip()[:10]
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", acilis):
+            continue
+        b_saat = _clean(it.get("baslangicSaati")) or "10:00"
+        e_saat = _clean(it.get("bitisSaati"))
+        start_dt = _parse_iso_dt(f"{acilis}T{b_saat[:5]}:00")
+        end_dt = _parse_iso_dt(f"{acilis}T{e_saat[:5]}:00") if e_saat else None
+        if start_dt is None:
+            continue
+        muze = _clean(it.get("muzeAdi")) or "Kocaeli Müzeleri"
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=f"{muze} atölye ve etkinlik programı.",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=f"{site_url}#kmuze-{it.get('etkinlikId') or urllib.parse.quote(title)}",
+            location_name=muze,
+            district_hint="İzmit",
+            price_type="free",
+            price_text="Ücretsiz / Detay kaynak sitede",
+            image_url=it.get("etkinlikGorseliUrl"),
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+_OFFICIAL_BROWSER_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
+
 def _worker_session(base_session: requests.Session) -> requests.Session:
     s = requests.Session()
     s.headers.update(dict(base_session.headers))
+    s.headers["User-Agent"] = _OFFICIAL_BROWSER_UA
+    s.headers.setdefault("Accept-Language", "tr-TR,tr;q=0.9")
     return s
 
 
@@ -2192,7 +2599,13 @@ def fetch_official_ssr_events(
     def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
         s = _worker_session(session)
         try:
-            resp = _http_get_soft(s, src_cfg["url"], timeout=(4, 8), retries=1)
+            resp = _http_get_soft(
+                s,
+                src_cfg["url"],
+                timeout=(4, 8),
+                retries=1,
+                verify=bool(src_cfg.get("verify_ssl", True)),
+            )
             # Eskişehir gibi ISO-8859-9 sayfaları için apparent_encoding fallback
             if not resp.encoding or resp.encoding.lower() == "iso-8859-1":
                 resp.encoding = resp.apparent_encoding or "utf-8"

@@ -1,0 +1,36 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "kocaeli_tur3",
+  "summary": {
+    "scanned": 21,
+    "tier1_json_apis": 2,
+    "tier2_ssr_portals": 7,
+    "skipped": 12
+  },
+  "tier1_apis": [
+    {
+      "district": "Gebze",
+      "institution": "Gebze Belediyesi",
+      "adapter": "gebze_json",
+      "url": "https://www.gebze.bel.tr/json/etkinlik.json",
+      "site_url": "https://www.gebze.bel.tr/etkinlik.html",
+      "sample_event_count": 428
+    },
+    {
+      "district": "İzmit",
+      "institution": "Kocaeli Müzeleri (Seka Kağıt Müzesi)",
+      "adapter": "kocaeli_muze_api",
+      "url": "https://ebelediyebasvurular.kocaeli.bel.tr/api/EtkinlikTanim/getList",
+      "site_url": "https://www.kocaelimuze.com/etkinlikler/",
+      "sample_event_count": 137
+    }
+  ],
+  "tier2_ssr": [
+    {"district": "İzmit", "institution": "Kentaktif (Kocaeli BB)", "url": "https://etkinlik.kocaeli.bel.tr/", "sample_event_count": 238},
+    {"district": "Darıca", "institution": "Darıca Belediyesi", "url": "https://darica.bel.tr/etkinlikler", "sample_event_count": 9},
+    {"district": "Kartepe", "institution": "Kartepe Belediyesi", "url": "https://www.kartepe.bel.tr/etkinlikler", "sample_event_count": 17},
+    {"district": "Kandıra", "institution": "Kandıra Belediyesi", "url": "https://www.kandira.bel.tr/etkinlikler", "sample_event_count": 18},
+    {"district": "Çayırova", "institution": "Çayırova Belediyesi", "url": "https://etkinlik.cayirova.bel.tr/"},
+    {"district": "Karamürsel", "institution": "Karamürsel Belediyesi", "url": "https://www.karamursel.bel.tr/etkinlikler"}
+  ]
+}

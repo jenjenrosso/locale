@@ -652,17 +652,6 @@
       ]
     },
     {
-      "id": "gebze_ilce_ssr",
-      "city_id": "kocaeli",
-      "district": "Gebze",
-      "institution": "Gebze Belediyesi",
-      "adapter": "ssr_calendar",
-      "url": "https://www.gebze.bel.tr/etkinlik.html",
-      "href_include": [
-        "etkinlik"
-      ]
-    },
-    {
       "id": "biga_ilce_ssr",
       "city_id": "canakkale",
       "district": "Biga",
@@ -749,7 +738,8 @@
       "url": "https://www.akbanksanat.com/etkinlikler",
       "href_include": [
         "etkinlik"
-      ]
+      ],
+      "default_price_type": "paid"
     },
     {
       "id": "istanbul_issanat_ssr",
@@ -760,7 +750,8 @@
       "url": "https://issanat.com.tr/etkinlikler",
       "href_include": [
         "etkinlik"
-      ]
+      ],
+      "default_price_type": "paid"
     },
     {
       "id": "istanbul_peramuzesi_ssr",
@@ -773,7 +764,8 @@
         "ajanda",
         "etkinlik",
         "sergi"
-      ]
+      ],
+      "default_price_type": "paid"
     },
     {
       "id": "istanbul_yky_ssr",
@@ -1039,6 +1031,414 @@
       "url": "https://adalar.bel.tr/etkinlikler/",
       "href_include": [
         "etkinlik"
+      ]
+    },
+    {
+      "id": "operabale_ankara",
+      "city_id": "ankara",
+      "institution": "Ankara Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "operabale_istanbul",
+      "city_id": "istanbul",
+      "institution": "İstanbul Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "operabale_izmir",
+      "city_id": "izmir",
+      "institution": "İzmir Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "operabale_antalya",
+      "city_id": "antalya",
+      "institution": "Antalya Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "operabale_mersin",
+      "city_id": "mersin",
+      "institution": "Mersin Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "operabale_samsun",
+      "city_id": "samsun",
+      "institution": "Samsun Devlet Opera ve Balesi",
+      "adapter": "operabale_api",
+      "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+      "site_url": "https://www.operabale.gov.tr/program"
+    },
+    {
+      "id": "istanbul_borusansanat_ssr",
+      "city_id": "istanbul",
+      "district": "Beyoğlu",
+      "institution": "Borusan Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://www.borusansanat.com/tr/etkinlikler_95gY/",
+      "href_include": [
+        "konser",
+        "etkinlik"
+      ],
+      "default_price_type": "paid"
+    },
+    {
+      "id": "istanbul_borusancontemporary_ssr",
+      "city_id": "istanbul",
+      "district": "Sarıyer",
+      "institution": "Borusan Contemporary",
+      "adapter": "ssr_calendar",
+      "url": "https://www.borusancontemporary.com/tr/guncel-sergiler_12",
+      "href_include": [
+        "sergi",
+        "_25",
+        "_26",
+        "_27"
+      ],
+      "default_price_type": "paid"
+    },
+    {
+      "id": "ankara_csoada_ssr",
+      "city_id": "ankara",
+      "district": "Çankaya",
+      "institution": "CSO Ada Ankara",
+      "adapter": "ssr_calendar",
+      "url": "https://csoadaankara.ktb.gov.tr/tr/event",
+      "href_include": [
+        "event"
+      ],
+      "verify_ssl": false,
+      "default_price_type": "paid"
+    },
+    {
+      "id": "ankara_cermodern_ssr",
+      "city_id": "ankara",
+      "district": "Altındağ",
+      "institution": "CerModern",
+      "adapter": "ssr_calendar",
+      "url": "https://www.cermodern.org/etkinlikler",
+      "href_include": [
+        "etkinlik",
+        "sergi"
+      ]
+    },
+    {
+      "id": "ankara_erimtan_ssr",
+      "city_id": "ankara",
+      "district": "Altındağ",
+      "institution": "Erimtan Arkeoloji ve Sanat Müzesi",
+      "adapter": "ssr_calendar",
+      "url": "https://erimtanmuseum.org/tr/takvim",
+      "href_include": [
+        "etkinlik",
+        "sergi",
+        "takvim"
+      ],
+      "default_price_type": "paid"
+    },
+    {
+      "id": "ankara_bilkent_bso_ssr",
+      "city_id": "ankara",
+      "district": "Çankaya",
+      "institution": "Bilkent Senfoni Orkestrası",
+      "adapter": "ssr_calendar",
+      "url": "https://bso.bilkent.edu.tr/tr/index.php/sezon-konserleri/",
+      "href_include": [
+        "konser",
+        "sezon",
+        "index.php"
+      ],
+      "default_price_type": "paid"
+    },
+    {
+      "id": "ankara_odtu_kkm_ics",
+      "city_id": "ankara",
+      "district": "Çankaya",
+      "institution": "ODTÜ Kültür ve Kongre Merkezi",
+      "adapter": "ics_monthly",
+      "url": "https://kkm.metu.edu.tr/calendar-node-field-etkinlik-tarihi/ical/{year}-{month:02d}/calendar.ics",
+      "site_url": "https://kkm.metu.edu.tr/etkinlikler"
+    },
+    {
+      "id": "ankara_etimesgut_ssr",
+      "city_id": "ankara",
+      "district": "Etimesgut",
+      "institution": "Etimesgut Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.etimesgut.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "ankara_sincan_ssr",
+      "city_id": "ankara",
+      "district": "Sincan",
+      "institution": "Sincan Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.sincan.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "ankara_altindag_ssr",
+      "city_id": "ankara",
+      "district": "Altındağ",
+      "institution": "Altındağ Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.altindag.bel.tr/tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "ankara_mamak_ssr",
+      "city_id": "ankara",
+      "district": "Mamak",
+      "institution": "Mamak Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.mamak.bel.tr/mamak/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "ankara_golbasi_ssr",
+      "city_id": "ankara",
+      "district": "Gölbaşı",
+      "institution": "Gölbaşı Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.golbasi.bel.tr/sayfa/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_balcova_api",
+      "city_id": "izmir",
+      "district": "Balçova",
+      "institution": "Balçova Belediyesi",
+      "adapter": "balcova_api",
+      "url": "https://www.balcova.bel.tr/api/events?published=true&limit=150",
+      "site_url": "https://www.balcova.bel.tr/etkinlikler"
+    },
+    {
+      "id": "izmir_selcuk_api",
+      "city_id": "izmir",
+      "district": "Selçuk",
+      "institution": "Selçuk Belediyesi",
+      "adapter": "selcuk_api",
+      "url": "https://www.selcuk.bel.tr/siteApi/services/events.json?month=0&year=0&date=0",
+      "site_url": "https://www.selcuk.bel.tr/etkinlikler"
+    },
+    {
+      "id": "izmir_guzelbahce_tribe",
+      "city_id": "izmir",
+      "district": "Güzelbahçe",
+      "institution": "Güzelbahçe Belediyesi",
+      "adapter": "tribe_events_api",
+      "url": "https://www.guzelbahce.bel.tr/wp-json/tribe/events/v1/events?per_page=50",
+      "site_url": "https://www.guzelbahce.bel.tr/etkinlikler"
+    },
+    {
+      "id": "izmir_iksev_tribe",
+      "city_id": "izmir",
+      "district": "Konak",
+      "institution": "İKSEV",
+      "adapter": "tribe_events_api",
+      "url": "https://iksev.org/wp-json/tribe/events/v1/events?per_page=50",
+      "site_url": "https://iksev.org/izmir-festivali/",
+      "default_price_type": "paid"
+    },
+    {
+      "id": "izmir_aassm_ssr",
+      "city_id": "izmir",
+      "district": "Konak",
+      "institution": "Ahmed Adnan Saygun Sanat Merkezi (AASSM)",
+      "adapter": "ssr_calendar",
+      "url": "https://aassm.org.tr/tr/Etkinlikler/Index",
+      "href_include": [
+        "etkinlik",
+        "detay"
+      ]
+    },
+    {
+      "id": "izmir_arkassanat_ssr",
+      "city_id": "izmir",
+      "district": "Konak",
+      "institution": "Arkas Sanat Merkezi",
+      "adapter": "ssr_calendar",
+      "url": "https://arkassanat.com/program/",
+      "href_include": [
+        "sergi",
+        "program",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_gaziemir_ssr",
+      "city_id": "izmir",
+      "district": "Gaziemir",
+      "institution": "Gaziemir Belediyesi Kültür Sanat",
+      "adapter": "ssr_calendar",
+      "url": "https://kultur.gaziemir.bel.tr/etkinlikler.php",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_buca_ssr",
+      "city_id": "izmir",
+      "district": "Buca",
+      "institution": "Buca Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.buca.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_karaburun_ssr",
+      "city_id": "izmir",
+      "district": "Karaburun",
+      "institution": "Karaburun Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.karaburun.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_foca_ssr",
+      "city_id": "izmir",
+      "district": "Foça",
+      "institution": "Foça Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.foca.bel.tr/guncel/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_menemen_ssr",
+      "city_id": "izmir",
+      "district": "Menemen",
+      "institution": "Menemen Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.menemen.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik",
+        "festival"
+      ]
+    },
+    {
+      "id": "izmir_narlidere_ssr",
+      "city_id": "izmir",
+      "district": "Narlıdere",
+      "institution": "Narlıdere Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.narlidere.bel.tr/etkinlikler.php?durum=yaklasan",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "izmir_torbali_ssr",
+      "city_id": "izmir",
+      "district": "Torbalı",
+      "institution": "Torbalı Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.torbali.bel.tr/etkinlikler-1927",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "kocaeli_gebze_json",
+      "city_id": "kocaeli",
+      "district": "Gebze",
+      "institution": "Gebze Belediyesi",
+      "adapter": "gebze_json",
+      "url": "https://www.gebze.bel.tr/json/etkinlik.json",
+      "site_url": "https://www.gebze.bel.tr/etkinlik.html"
+    },
+    {
+      "id": "kocaeli_muze_api",
+      "city_id": "kocaeli",
+      "district": "İzmit",
+      "institution": "Kocaeli Müzeleri (Seka Kağıt Müzesi)",
+      "adapter": "kocaeli_muze_api",
+      "url": "https://ebelediyebasvurular.kocaeli.bel.tr/api/EtkinlikTanim/getList",
+      "site_url": "https://www.kocaelimuze.com/etkinlikler/"
+    },
+    {
+      "id": "kocaeli_darica_ssr",
+      "city_id": "kocaeli",
+      "district": "Darıca",
+      "institution": "Darıca Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://darica.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "kocaeli_kartepe_ssr",
+      "city_id": "kocaeli",
+      "district": "Kartepe",
+      "institution": "Kartepe Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.kartepe.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "kocaeli_kandira_ssr",
+      "city_id": "kocaeli",
+      "district": "Kandıra",
+      "institution": "Kandıra Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.kandira.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "kocaeli_cayirova_ssr",
+      "city_id": "kocaeli",
+      "district": "Çayırova",
+      "institution": "Çayırova Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://etkinlik.cayirova.bel.tr/",
+      "href_include": [
+        "etkinlik",
+        "detay"
+      ]
+    },
+    {
+      "id": "kocaeli_karamursel_ssr",
+      "city_id": "kocaeli",
+      "district": "Karamürsel",
+      "institution": "Karamürsel Belediyesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.karamursel.bel.tr/etkinlikler",
+      "href_include": [
+        "etkinlik",
+        "duyuru"
       ]
     }
   ]

@@ -432,6 +432,152 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(len(ibb_evs), 1)
         self.assertEqual(ibb_evs[0].price_type, "free")
 
+    def test_ankara_izmir_kocaeli_and_operabale_adapters(self) -> None:
+        # 1) OperaBale ulusal API (sadece ilgili il)
+        op_items = [
+            {
+                "eserAdi": "TEHLİKELİ OYUN - DELİ DUMRUL",
+                "mudurlukAdi": "ANKARA",
+                "sahneAdi": "OPERA SAHNESİ",
+                "oyunTarihi": "2026-12-29T20:00:00",
+                "seoUrl": "deli-dumrul-1",
+                "eserAnaGrupAdi": "Opera",
+                "afisler": ["https://cdn.example.com/op.webp"],
+            },
+            {
+                "eserAdi": "İSTANBUL TEMSİLİ",
+                "mudurlukAdi": "İSTANBUL",
+                "sahneAdi": "SÜREYYA",
+                "oyunTarihi": "2026-12-29T20:00:00",
+                "seoUrl": "ist-1",
+            },
+        ]
+        op_evs = oa.parse_operabale_api(
+            op_items,
+            {"city_id": "ankara", "institution": "Ankara Devlet Opera ve Balesi"},
+            self.all_cities["ankara"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(op_evs), 1)
+        self.assertEqual(op_evs[0].price_type, "paid")
+        self.assertEqual(op_evs[0].location_name, "OPERA SAHNESİ")
+
+        # 2) Balçova JSON API
+        bv_evs = oa.parse_balcova_api(
+            {
+                "data": [
+                    {
+                        "_id": "b1",
+                        "title": "Balçova Yeni Yıl Konseri",
+                        "description": "Ücretsiz halk konseri.",
+                        "startDate": "2026-12-30T00:00:00.000Z",
+                        "endDate": "2026-12-30T00:00:00.000Z",
+                        "time": "20:00",
+                        "location": "Balçova Cumhuriyet Meydanı",
+                        "isFree": True,
+                        "slug": "yeni-yil-konseri",
+                        "image": "/uploads/test.jpg",
+                    }
+                ]
+            },
+            {"city_id": "izmir", "institution": "Balçova Belediyesi"},
+            self.all_cities["izmir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(bv_evs), 1)
+        self.assertEqual(bv_evs[0].district, "Balçova")
+        self.assertEqual(bv_evs[0].price_type, "free")
+
+        # 3) Selçuk JSON API
+        sl_evs = oa.parse_selcuk_api(
+            [
+                {
+                    "eventType": "Festival",
+                    "location": "Pamucak",
+                    "title": "Efes Selçuk Deve Güreşleri Festivali",
+                    "eventDay": 17,
+                    "eventMonth": "Ocak",
+                    "eventYear": 2027,
+                    "eventTime": "10:00",
+                    "image": "/img/a.png",
+                    "link": "/deve-guresleri",
+                }
+            ],
+            {"city_id": "izmir", "institution": "Selçuk Belediyesi"},
+            self.all_cities["izmir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(sl_evs), 1)
+        self.assertEqual(sl_evs[0].district, "Selçuk")
+
+        # 4) Gebze JSON (Kocaeli)
+        gb_evs = oa.parse_gebze_json(
+            [
+                {
+                    "id": 1077,
+                    "baslik": "Prenses ve Şövalye",
+                    "kategori": "Çocuk Sineması",
+                    "konum": "İstasyon BSM",
+                    "tarih": "2026-12-29",
+                    "saat": "13:00",
+                    "aciklama": "",
+                    "url": "etkinlik/prenses_1077.html",
+                    "resim": "etkinlik/1.jpg",
+                }
+            ],
+            {"city_id": "kocaeli", "institution": "Gebze Belediyesi"},
+            self.all_cities["kocaeli"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(gb_evs), 1)
+        self.assertEqual(gb_evs[0].district, "Gebze")
+
+        # 5) Kocaeli Müzeleri API
+        km_evs = oa.parse_kocaeli_muze_api(
+            {
+                "model": {
+                    "list": [
+                        {
+                            "etkinlikId": 55,
+                            "atolyeAdi": "Kağıt Yapım Atölyesi",
+                            "acilisTarihi": "2026-12-30T00:00:00",
+                            "baslangicSaati": "11:00",
+                            "bitisSaati": "12:30",
+                            "muzeAdi": "SEKA Kağıt Müzesi",
+                            "etkinlikGorseliUrl": "https://cdn.example.com/seka.jpg",
+                        }
+                    ]
+                }
+            },
+            {"city_id": "kocaeli", "institution": "Kocaeli Müzeleri"},
+            self.all_cities["kocaeli"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(km_evs), 1)
+        self.assertEqual(km_evs[0].location_name, "SEKA Kağıt Müzesi")
+
+        # 6) Tribe Events REST API
+        tr_evs = oa.parse_tribe_events_api(
+            {
+                "events": [
+                    {
+                        "title": "İzmir Caz Akşamı",
+                        "description": "<p>Konser.</p>",
+                        "start_date": "2027-01-10 20:00:00",
+                        "end_date": "2027-01-10 22:00:00",
+                        "url": "https://iksev.org/event/caz/",
+                        "cost": "Ücretsiz",
+                        "venue": {"venue": "İKSEV Salonu"},
+                    }
+                ]
+            },
+            {"city_id": "izmir", "institution": "İKSEV", "default_price_type": "paid"},
+            self.all_cities["izmir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(tr_evs), 1)
+        self.assertEqual(tr_evs[0].price_type, "free")
+
 
 if __name__ == "__main__":
     unittest.main()

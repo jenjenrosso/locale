@@ -1,0 +1,37 @@
+{
+  "updated_at": "2026-12-27",
+  "phases": ["ankara_tur1", "izmir_tur2"],
+  "national_bonus_api": {
+    "institution": "Devlet Opera ve Balesi Genel Müdürlüğü",
+    "adapter": "operabale_api",
+    "url": "https://apimain.operabale.gov.tr/v1/web/temsil/listele",
+    "cities": ["ankara", "istanbul", "izmir", "antalya", "mersin", "samsun"]
+  },
+  "ankara_sources": [
+    {"district": "Çankaya", "institution": "CSO Ada Ankara", "url": "https://csoadaankara.ktb.gov.tr/tr/event", "access_type": "html_ssr", "sample_event_count": 86},
+    {"district": "Altındağ", "institution": "CerModern", "url": "https://www.cermodern.org/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Altındağ", "institution": "Erimtan Arkeoloji ve Sanat Müzesi", "url": "https://erimtanmuseum.org/tr/takvim", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Çankaya", "institution": "Bilkent Senfoni Orkestrası", "url": "https://bso.bilkent.edu.tr/tr/index.php/sezon-konserleri/", "access_type": "html_ssr"},
+    {"district": "Çankaya", "institution": "ODTÜ Kültür ve Kongre Merkezi", "url": "https://kkm.metu.edu.tr/calendar-node-field-etkinlik-tarihi/ical/{year}-{month:02d}/calendar.ics", "access_type": "ics_monthly"},
+    {"district": "Etimesgut", "institution": "Etimesgut Belediyesi", "url": "https://www.etimesgut.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 20},
+    {"district": "Sincan", "institution": "Sincan Belediyesi", "url": "https://www.sincan.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 20},
+    {"district": "Altındağ", "institution": "Altındağ Belediyesi", "url": "https://www.altindag.bel.tr/tr/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Mamak", "institution": "Mamak Belediyesi", "url": "https://www.mamak.bel.tr/mamak/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Gölbaşı", "institution": "Gölbaşı Belediyesi", "url": "https://www.golbasi.bel.tr/sayfa/etkinlikler", "access_type": "html_ssr"}
+  ],
+  "izmir_sources": [
+    {"district": "Balçova", "institution": "Balçova Belediyesi", "url": "https://www.balcova.bel.tr/api/events?published=true&limit=150", "access_type": "balcova_api", "has_start_and_end_date": true, "has_free_paid_info": true},
+    {"district": "Selçuk", "institution": "Selçuk Belediyesi", "url": "https://www.selcuk.bel.tr/siteApi/services/events.json?month=0&year=0&date=0", "access_type": "selcuk_api"},
+    {"district": "Güzelbahçe", "institution": "Güzelbahçe Belediyesi", "url": "https://www.guzelbahce.bel.tr/wp-json/tribe/events/v1/events?per_page=50", "access_type": "tribe_events_api"},
+    {"district": "Konak", "institution": "İKSEV", "url": "https://iksev.org/wp-json/tribe/events/v1/events?per_page=50", "access_type": "tribe_events_api"},
+    {"district": "Konak", "institution": "Ahmed Adnan Saygun Sanat Merkezi (AASSM)", "url": "https://aassm.org.tr/tr/Etkinlikler/Index", "access_type": "html_ssr", "sample_event_count": 12},
+    {"district": "Konak", "institution": "Arkas Sanat Merkezi", "url": "https://arkassanat.com/program/", "access_type": "html_ssr", "has_start_and_end_date": true},
+    {"district": "Gaziemir", "institution": "Gaziemir Belediyesi Kültür Sanat", "url": "https://kultur.gaziemir.bel.tr/etkinlikler.php", "access_type": "html_ssr", "sample_event_count": 11},
+    {"district": "Buca", "institution": "Buca Belediyesi", "url": "https://www.buca.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 7},
+    {"district": "Karaburun", "institution": "Karaburun Belediyesi", "url": "https://www.karaburun.bel.tr/etkinlikler", "access_type": "html_ssr", "sample_event_count": 148},
+    {"district": "Foça", "institution": "Foça Belediyesi", "url": "https://www.foca.bel.tr/guncel/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Menemen", "institution": "Menemen Belediyesi", "url": "https://www.menemen.bel.tr/etkinlikler", "access_type": "html_ssr"},
+    {"district": "Narlıdere", "institution": "Narlıdere Belediyesi", "url": "https://www.narlidere.bel.tr/etkinlikler.php?durum=yaklasan", "access_type": "html_ssr"},
+    {"district": "Torbalı", "institution": "Torbalı Belediyesi", "url": "https://www.torbali.bel.tr/etkinlikler-1927", "access_type": "html_ssr"}
+  ]
+}
