@@ -2,14 +2,17 @@
 """
 Locale — Türkiye Geneli 81 İl Günlük Etkinlik Senkronizasyon Betiği.
 
-Desteklenen 81 il standart kaynakları (öncelik sırası):
-  1. major_events — Türkiye geneli büyük maraton/spor etkinlikleri (major_events_tr.json, 2 ayda bir güncellenir)
-  2. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
-  3. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
+Desteklenen 81 il kaynakları (öncelik sırası):
+  1. major_events — Türkiye geneli büyük maraton/spor etkinlikleri (major_events_tr.json)
+  2. official_api — Büyükşehir & ilçe yapısal API / ICS / Next.js / WP-JSON kaynakları
+  3. official_ssr — Büyükşehir, il ve büyük ilçe SSR etkinlik takvimleri
+  4. official_gsb — 81 il Gençlik ve Spor İl Müdürlüğü `/duyurular` şablonu
+  5. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
+  6. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
 
 Kullanım:
   python scripts/sync_events.py --dry-run --output /tmp/events.json
-  python scripts/sync_events.py --city all-active --sources major_events,enjoyvent,etkinlikio
+  python scripts/sync_events.py --city all-active --sources major_events,official_api,official_ssr,official_gsb,enjoyvent,etkinlikio
 """
 
 from __future__ import annotations
@@ -34,6 +37,8 @@ from zoneinfo import ZoneInfo
 import requests
 from bs4 import BeautifulSoup
 
+import official_adapters as oa
+
 TR_TZ = ZoneInfo("Europe/Istanbul")
 UTC_TZ = dt.timezone.utc
 
@@ -44,8 +49,11 @@ USER_AGENT = (
 
 SOURCE_PRIORITY = {
     "major_events": 1,
-    "enjoyvent": 2,
-    "etkinlikio": 3,
+    "official_api": 2,
+    "official_ssr": 3,
+    "official_gsb": 4,
+    "enjoyvent": 5,
+    "etkinlikio": 6,
 }
 
 TR_MONTHS = {
@@ -112,6 +120,13 @@ class SyncedEvent:
     ticket_url: str | None = None
 
     def to_post_payload(self, business_id: str) -> dict[str, Any]:
+        now_utc = dt.datetime.now(UTC_TZ)
+        start_utc = self.event_start_at.astimezone(UTC_TZ)
+        expires_utc = self.expires_at.astimezone(UTC_TZ)
+        if expires_utc < start_utc:
+            expires_utc = start_utc + dt.timedelta(hours=6)
+        if expires_utc <= now_utc:
+            expires_utc = now_utc + dt.timedelta(hours=1)
         meta: dict[str, Any] = {
             "price_type": self.price_type,
             "price_text": self.price_text,
@@ -120,6 +135,8 @@ class SyncedEvent:
             "source_url": self.source_url,
             "source_name": self.source_label,
         }
+        if (expires_utc - start_utc) >= dt.timedelta(hours=24):
+            meta["event_end_at"] = expires_utc.isoformat()
         if self.ticket_url:
             meta["ticket_url"] = self.ticket_url
         return {
@@ -131,9 +148,9 @@ class SyncedEvent:
             "description": self.description,
             "image_url": self.image_url,
             "status": "active",
-            "starts_at": dt.datetime.now(UTC_TZ).isoformat(),
-            "expires_at": self.expires_at.astimezone(UTC_TZ).isoformat(),
-            "event_start_at": self.event_start_at.astimezone(UTC_TZ).isoformat(),
+            "starts_at": now_utc.isoformat(),
+            "expires_at": expires_utc.isoformat(),
+            "event_start_at": start_utc.isoformat(),
             "meta": meta,
         }
 
@@ -219,8 +236,21 @@ def resolve_district(
     for h in hints:
         if not h:
             continue
+        norm_h = normalize_tr_key(h)
         for dist in districts:
-            if normalize_tr_key(h) == normalize_tr_key(dist):
+            if norm_h == normalize_tr_key(dist):
+                return dist
+
+    # Tam eşleşme yoksa mekân/başlık içinde tam kelime olarak geçen ilçe adını yakala.
+    for h in hints:
+        if not h:
+            continue
+        norm_h = normalize_tr_key(h)
+        if not norm_h:
+            continue
+        for dist in sorted(districts, key=len, reverse=True):
+            norm_d = normalize_tr_key(dist)
+            if len(norm_d) >= 3 and re.search(rf"\b{re.escape(norm_d)}\b", norm_h):
                 return dist
 
     return city_cfg["default_district"]
@@ -410,8 +440,10 @@ def parse_enjoyvent_event(
             price_type = "paid"
             price_text = f"{amount} TL'den başlayan" if amount else "Bilet bilgisi kaynak sitede"
         else:
-            price_type = "paid"
-            price_text = "Bilet bilgisi kaynak sitede"
+            price_type, price_text = oa.detect_price_info(
+                f"{title} {raw_desc}",
+                default_municipal_free=False,
+            )
 
         session_tag = (
             sess.get("local_date")
@@ -581,6 +613,10 @@ def parse_etkinlikio_rss(
             link,
         )
 
+        p_type, p_text = oa.detect_price_info(
+            f"{title} {desc_plain}",
+            default_municipal_free=False,
+        )
         results.append(
             SyncedEvent(
                 source="etkinlikio",
@@ -593,8 +629,8 @@ def parse_etkinlikio_rss(
                 expires_at=start_dt + dt.timedelta(hours=6),
                 source_url=link,
                 source_label="Etkinlik.io",
-                price_type="paid",
-                price_text="Bilet bilgisi kaynak sitede",
+                price_type=p_type,
+                price_text=p_text,
                 location_name=f"{district}, {city_cfg['name']}",
                 location_maps_url=build_maps_url(district, city_cfg["name"]),
                 image_url=image_url,
@@ -935,7 +971,31 @@ def load_all_city_configs(config_dir: pathlib.Path | None = None) -> dict[str, d
                             f"{cname} genelindeki konser, tiyatro, stand-up ve "
                             "kültür-sanat etkinlikleri derlemesi."
                         ),
-                    }
+                    },
+                    "official_culture": {
+                        "name": f"{cname} Belediye & Kültür Takvimi",
+                        "category": "etkinlik_mekani",
+                        "district": default_district,
+                        "phone": "+908500000000",
+                        "maps_url": maps_url,
+                        "address": f"{default_district}, {cname}",
+                        "description": (
+                            f"{cname} belediyelerinin resmî kültür, sanat, "
+                            "sergi, konser ve atölye etkinlik duyuruları."
+                        ),
+                    },
+                    "official_sports": {
+                        "name": f"{cname} Gençlik ve Spor Duyuruları",
+                        "category": "spor_salonu",
+                        "district": default_district,
+                        "phone": "+908500000000",
+                        "maps_url": maps_url,
+                        "address": f"{default_district}, {cname}",
+                        "description": (
+                            f"{cname} Gençlik ve Spor İl Müdürlüğü resmî spor, "
+                            "turnuva, koşu ve gençlik etkinlik duyuruları."
+                        ),
+                    },
                 },
             }
 
@@ -1097,6 +1157,7 @@ def sync_single_city(
     dry_run: bool,
     fetch_details: bool,
     max_new_details: int,
+    official_cfg: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[SyncedEvent]]:
     existing_urls: dict[str, str] | None = None
     if client is not None:
@@ -1107,6 +1168,7 @@ def sync_single_city(
             existing_urls = None
 
     existing_url_set = set(existing_urls.keys()) if existing_urls else None
+    loaded_official_cfg = official_cfg
 
     all_events: list[SyncedEvent] = []
     source_stats: list[dict[str, Any]] = []
@@ -1115,6 +1177,33 @@ def sync_single_city(
         try:
             if src == "major_events":
                 fetched = fetch_major_events(city_id, city_cfg)
+            elif src == "official_api":
+                if loaded_official_cfg is None:
+                    loaded_official_cfg = oa.load_official_sources_config()
+                fetched = oa.fetch_official_api_events(
+                    session,
+                    city_id,
+                    city_cfg,
+                    config=loaded_official_cfg,
+                )
+            elif src == "official_ssr":
+                if loaded_official_cfg is None:
+                    loaded_official_cfg = oa.load_official_sources_config()
+                fetched = oa.fetch_official_ssr_events(
+                    session,
+                    city_id,
+                    city_cfg,
+                    config=loaded_official_cfg,
+                )
+            elif src == "official_gsb":
+                if loaded_official_cfg is None:
+                    loaded_official_cfg = oa.load_official_sources_config()
+                fetched = oa.fetch_official_gsb_events(
+                    session,
+                    city_id,
+                    city_cfg,
+                    config=loaded_official_cfg,
+                )
             elif src == "enjoyvent":
                 fetched = fetch_enjoyvent(
                     session,
@@ -1168,8 +1257,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--sources",
-        default="major_events,enjoyvent,etkinlikio",
-        help="Virgülle ayrılmış 81 il standart kaynak listesi",
+        default="major_events,official_api,official_ssr,official_gsb,enjoyvent,etkinlikio",
+        help="Virgülle ayrılmış 81 il kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
     parser.add_argument("--no-details", action="store_true", help="Enjoyvent detay çağrılarını atla")
@@ -1224,6 +1313,7 @@ def main() -> int:
             return 1
 
     requested_sources = [s.strip() for s in args.sources.split(",") if s.strip()]
+    official_cfg = oa.load_official_sources_config()
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "tr-TR,tr;q=0.9"})
 
@@ -1241,6 +1331,7 @@ def main() -> int:
             dry_run=args.dry_run,
             fetch_details=not args.no_details,
             max_new_details=args.max_new_details,
+            official_cfg=official_cfg,
         )
         city_reports.append(report)
         if args.output:

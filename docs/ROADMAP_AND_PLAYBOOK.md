@@ -10,7 +10,7 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 |---|---|
 | **GitHub Repo** | https://github.com/jenjenrosso/locale (`main`: kaynak kod, `gh-pages`: web önizleme + yasal sayfalar + test APK) |
 | **Canlı Web Önizleme** | https://jenjenrosso.github.io/locale/ |
-| **Güncel Test APK (v0.9.0)** | https://jenjenrosso.github.io/locale/downloads/locale-canakkale-v0.9.0.apk |
+| **Güncel Test APK (v1.10.0)** | https://jenjenrosso.github.io/locale/downloads/locale-v1.10.0.apk |
 | **Supabase Projesi** | `locale` — Ref: `ixvulaiiyngavbznvhzi`, Bölge: **Frankfurt (`eu-central-1`)** |
 | **Supabase Dashboard** | https://supabase.com/dashboard/project/ixvulaiiyngavbznvhzi |
 | **Paket Adı (Android)** | `com.jenjenrosso.locale` |
@@ -97,6 +97,15 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
   - Tam chat açmadan (spam/Play Store UGC riski ve Realtime maliyetinden kaçınarak) etkinliklere **`Katıl / Katılıyorum` (RSVP)** sayacı ve topluluk yöneticisi için **`Katılımcılar`** listesi eklendi.
   - Topluluk yöneticileri **`Topluluğum → Sohbet Grubu Linki`** ile yalnızca HTTPS `chat.whatsapp.com` / `t.me` / `discord.gg` davet linki ekler; **`public.community_private_links`** tablosu ve `get_community_chat_link` RPC'si sayesinde linki yalnızca onaylı aktif üyeler görür, üye olmayanlara kilitli önizleme gösterilir.
 
+### Faz G — Resmî Kurum (Büyükşehir, İl/İlçe Belediyesi & 81 İl GSB) Ücretsiz Etkinlik ve Uzun Süreli Sergi Entegrasyonu (Tamamlandı ✅)
+- **4 Fazlı Resmî Kaynak Envanteri (`docs/research/`):** 81 il GSB, 30 büyükşehir, 51 il belediyesi ve 65 büyük/turistik ilçe belediyesi gerçek HTTP istekleriyle tarandı; yalnızca kararlı yapısal API/ICS/Next.js/WP-JSON ve temiz SSR takvimler seçildi, e-İçişleri valilik/kaymakamlık protokol siteleri ve bot engelli siteler elendi.
+- **Tek Konfigürasyon + 3 Dalga Modüler Adaptörler (`scripts/config/official_sources_tr.json`, `scripts/official_adapters.py`):**
+  - **`official_api` (Dalga 1):** İzmir BB OpenAPI & Açık Veri, Bursa BB ICS (`takvim.ics`), Konya BB `__NEXT_DATA__`, Samsun BB / Hatay BB / Şanlıurfa BB JSON API'leri ve Kültür İstanbul / Ünye / Bozcaada / Beyoğlu / Osmaniye / Şırnak WordPress REST kaynakları.
+  - **`official_ssr` (Dalga 2):** Tek ortak kart ayrıştırıcısı ile 12 büyükşehir + 21 il + 21 büyük ilçe belediyesinin temiz SSR etkinlik takvimleri (geçmiş/`Sona Erdi` blokları ve idari duyurular otomatik elenir).
+  - **`official_gsb` (Dalga 3):** Tek ortak adaptörle 81 il `{il}.gsb.gov.tr/duyurular`; yalnızca gelecek/devam eden spor-gençlik etkinlikleri `official_sports` (`spor_salonu`) olarak eklenir ve Flutter'daki **`Spor / Doğa`** kategori filtresiyle otomatik eşleşir.
+- **Uzun Süreli Sergi Bitiş Tarihi & Ücretsiz Tespiti:** `parse_turkish_date_range` ve `is_event_active_in_window` ile çok günlü sergiler (`start_date` – `end_date`) bitiş gününe kadar yayında kalır (`meta.event_end_at` + `expires_at`); `Enjoyvent` ve `Etkinlik.io` üzerinde de `"ücretsiz"` / `"halka açık"` tespiti iyileştirildi.
+- **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB etkinlikleri filtrelenebilir hale getirildi.
+
 ---
 
 ## 3. Kalan Fazlar (Yol Haritası)
@@ -106,10 +115,11 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | **Faz A** | Canlı Supabase, APK testi, Admin kurulumu | ✅ Tamamlandı |
 | **Faz B** | 3 ayrı arayüz, ortalı `locale` alt menü, Kayıtlı Topluluklar + Açık/Onaylı üyelik, akıllı arama, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
 | **Faz D** | Günlük çok kaynaklı etkinlik otomasyonu + şehir harita katmanları + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
-| **Faz F** | **Türkiye Geneli 81 İl Genişlemesi + Saf Etkinlik & Topluluk Platformu** (ticari işletmeler/kampanyalar/QR kaldırıldı, CollectAPI kaldırıldı, `007_turkiye_81_cities.sql`, Delta Fetch, CDN statik OSM paketleri) | ✅ Kodlandı (`007` SQL çalıştırılmayı bekliyor) |
-| **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
-| **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
-| **Faz 2** | Yayın sonrası: Büyükşehir belediye kültür-sanat eklentileri (İBB, ABB, İzmirBB vb.), topluluk büyüme metrikleri, ölçekli harita altlığı (MapTiler/Protomaps) | 🔮 Sonra |
+| **Faz F** | **Türkiye Geneli 81 İl Genişlemesi + Saf Etkinlik & Topluluk Platformu** (`006`/`007`/`008` canlıda, 81/81 il aktif, 81/81 CDN OSM paketi, 80 il nöbetçi eczane, `major_events_tr.json` + 2 aylık otomatik kontrol) | ✅ Canlıda |
+| **Faz G** | **Resmî Kurum (Büyükşehir, İl/İlçe Belediyesi & 81 İl GSB) Ücretsiz Etkinlik ve Sergi Adaptörleri** (`official_api`, `official_ssr`, `official_gsb` + `Spor / Doğa` filtresi) | ✅ Kodlandı |
+| **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1), **Sign in with Apple** (iOS) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
+| **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri + tanıtım videosu), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
+| **Faz 2** | Yayın sonrası: Topluluk büyüme metrikleri, ölçekli harita altlığı (MapTiler/Protomaps), iOS App Store sürümü | 🔮 Sonra |
 
 ---
 

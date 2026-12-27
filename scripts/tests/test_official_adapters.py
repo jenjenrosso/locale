@@ -1,0 +1,333 @@
+import datetime as dt
+import json
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import official_adapters as oa  # noqa: E402
+import sync_events as se  # noqa: E402
+
+
+class OfficialAdaptersUnitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.all_cities = se.load_all_city_configs()
+        cls.now_utc = dt.datetime(2026, 12, 27, 12, 0, tzinfo=se.UTC_TZ)
+
+    def test_official_config_integrity_against_81_cities(self) -> None:
+        cfg = oa.load_official_sources_config()
+        sources = cfg.get("sources") or []
+        self.assertGreaterEqual(len(sources), 45)
+        valid_adapters = oa.API_ADAPTERS | oa.SSR_ADAPTERS
+        seen_ids: set[str] = set()
+        for src in sources:
+            self.assertNotIn(src["id"], seen_ids)
+            seen_ids.add(src["id"])
+            self.assertIn(src["city_id"], self.all_cities)
+            self.assertIn(src["adapter"], valid_adapters)
+            self.assertTrue(src["url"].startswith(("http://", "https://")))
+
+    def test_turkish_date_range_and_cross_year_rollover(self) -> None:
+        # 1) Uzun süreli sergi: 2 Nisan - 31 Aralık 2026
+        r1 = oa.parse_turkish_date_range("2 Nisan - 31 Aralık 2026", now_utc=self.now_utc)
+        self.assertIsNotNone(r1)
+        assert r1 is not None
+        self.assertEqual(r1[0].astimezone(oa.TR_TZ).date(), dt.date(2026, 4, 2))
+        assert r1[1] is not None
+        self.assertEqual(r1[1].astimezone(oa.TR_TZ).date(), dt.date(2026, 12, 31))
+        self.assertTrue(oa.is_event_active_in_window(r1[0], r1[1], now_utc=self.now_utc))
+
+        # 2) Yıl atlayan aralık: 29 Ara - 07 Şub
+        r2 = oa.parse_turkish_date_range("29 Ara - 07 Şub", now_utc=self.now_utc)
+        self.assertIsNotNone(r2)
+        assert r2 is not None
+        self.assertEqual(r2[0].astimezone(oa.TR_TZ).date(), dt.date(2026, 12, 29))
+        assert r2[1] is not None
+        self.assertEqual(r2[1].astimezone(oa.TR_TZ).date(), dt.date(2027, 2, 7))
+
+        # 3) Türkçe kesme işaretli ek: "29 Aralık’tan itibaren"
+        r3 = oa.parse_turkish_date_range(
+            "Dijital Deneyim Merkezi, 29 Aralık’tan itibaren ziyarete açılıyor.",
+            now_utc=self.now_utc,
+        )
+        self.assertIsNotNone(r3)
+        assert r3 is not None
+        self.assertEqual(r3[0].astimezone(oa.TR_TZ).date(), dt.date(2026, 12, 29))
+
+        # 4) Aynı gün saat aralığı: "28 Aralık 2026 13:00 - 14:30"
+        r4 = oa.parse_turkish_date_range("28 Aralık 2026 13:00 - 14:30", now_utc=self.now_utc)
+        self.assertIsNotNone(r4)
+        assert r4 is not None
+        self.assertEqual(r4[0].astimezone(oa.TR_TZ).hour, 13)
+        assert r4[1] is not None
+        self.assertEqual(r4[1].astimezone(oa.TR_TZ).hour, 14)
+        self.assertEqual(r4[1].astimezone(oa.TR_TZ).minute, 30)
+
+    def test_izmir_openapi_and_acikveri_ongoing_exhibition(self) -> None:
+        izmir_cfg = self.all_cities["izmir"]
+        src_open = {
+            "city_id": "izmir",
+            "institution": "İzmir Büyükşehir Belediyesi",
+            "site_url": "https://kultursanat.izmir.bel.tr/",
+        }
+        items = [
+            {
+                "Id": 6835,
+                "Tur": "SERGİ",
+                "Adi": "İzmir Mutfak Müzesi Tanıtım Sergisi",
+                "EtkinlikBaslamaTarihi": "2026-04-02T10:00:00",
+                "EtkinlikBitisTarihi": "2026-12-31T17:00:00",
+                "EtkinlikMerkezi": "Kültürpark Göl Gazinosu",
+                "KisaAciklama": "Tanıtım sergisi ziyarete açık.",
+                "UcretsizMi": True,
+                "BiletSatisLinki": None,
+                "Resim": "https://kultursanat.izmir.bel.tr/test.jpg",
+                "EtkinlikUrl": "mutfak-muzesi",
+            }
+        ]
+        evs = oa.parse_izmir_openapi(items, src_open, izmir_cfg, now_utc=self.now_utc)
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].price_type, "free")
+        self.assertEqual(evs[0].business_key, "official_culture")
+        self.assertIn("Bitiş Tarihi: 31 Aralık 2026", evs[0].description)
+        payload = evs[0].to_post_payload("biz-izmir")
+        self.assertIn("event_end_at", payload["meta"])
+
+        av_items = [
+            {
+                "id": "av-1",
+                "ad": "Kültürpark 90 Yaşında Sergisi",
+                "kisaAciklama": "5 Eylül-31 Aralık 2026\r\nYer: Pakistan Pavyonu",
+                "aciklama": "<p>Tarihi fotoğraf sergisi.</p>",
+                "gorselUrl": "https://kultursanat.izmir.bel.tr/kp90.jpg",
+            }
+        ]
+        av_evs = oa.parse_izmir_acikveri(av_items, src_open, izmir_cfg, now_utc=self.now_utc)
+        self.assertEqual(len(av_evs), 1)
+        self.assertEqual(av_evs[0].location_name, "Pakistan Pavyonu")
+        self.assertEqual(av_evs[0].price_type, "free")
+
+    def test_ics_calendar_multiday_bursa(self) -> None:
+        ics = "\r\n".join(
+            [
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "BEGIN:VEVENT",
+                "UID:ev-1@bursa.bel.tr",
+                "DTSTART:20260127T070000Z",
+                "DTEND:20261230T210000Z",
+                "SUMMARY:Bursa'nın Fethi'nin 700. Yılı ",
+                " Etkinlik Programı",
+                "LOCATION:Merinos AKKM",
+                "URL:https://www.bursa.bel.tr/etkinlik/700-yil",
+                "CATEGORIES:Sergi",
+                "END:VEVENT",
+                "END:VCALENDAR",
+            ]
+        )
+        src = {
+            "city_id": "bursa",
+            "institution": "Bursa Büyükşehir Belediyesi",
+            "url": "https://www.bursa.bel.tr/etkinlik/takvim.ics",
+        }
+        evs = oa.parse_ics_calendar(ics, src, self.all_cities["bursa"], now_utc=self.now_utc)
+        self.assertEqual(len(evs), 1)
+        self.assertIn("700. Yılı Etkinlik Programı", evs[0].title)
+        self.assertEqual(evs[0].location_name, "Merinos AKKM")
+        self.assertEqual(evs[0].expires_at, dt.datetime(2026, 12, 30, 21, 0, tzinfo=se.UTC_TZ))
+
+    def test_konya_nextjs_and_samsun_api(self) -> None:
+        konya_html = (
+            '<html><body><script id="__NEXT_DATA__" type="application/json">'
+            + json.dumps(
+                {
+                    "props": {
+                        "pageProps": {
+                            "events": [
+                                {
+                                    "id": 1209,
+                                    "name": {"tr": "Konya Okulu Söyleşisi"},
+                                    "shortDesc": {"tr": "<p>Ücretsiz kültür söyleşisi.</p>"},
+                                    "venueName": "Mevlana Kültür Merkezi",
+                                    "startedAt": "2026-12-28 20:00",
+                                    "endedAt": "2026-12-28 21:30",
+                                    "price": None,
+                                    "posterUrl": "https://kultursanatkonya.com/p.jpg",
+                                }
+                            ]
+                        }
+                    }
+                }
+            )
+            + "</script></body></html>"
+        )
+        k_evs = oa.parse_konya_nextjs(
+            konya_html,
+            {"city_id": "konya", "institution": "Konya Büyükşehir Belediyesi"},
+            self.all_cities["konya"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(k_evs), 1)
+        self.assertEqual(k_evs[0].price_type, "free")
+        self.assertEqual(k_evs[0].location_name, "Mevlana Kültür Merkezi")
+
+        samsun_payload = {
+            "data": [
+                {
+                    "title": "Yeni Yıl Senfoni Konseri",
+                    "slug": "guncel/etkinlikler/yeni-yil-senfoni",
+                    "content": "<p>Ücretsiz konser.</p>",
+                    "seanslar": [
+                        {
+                            "tesis": {"name": "Atakum Sanat Merkezi", "ilIlce": "Atakum"},
+                            "seanslar": [
+                                {"tarih": "2026-12-30", "baslangicSaati": "20:00", "bitisSaati": "22:00"}
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        s_evs = oa.parse_samsun_api(
+            samsun_payload,
+            {"city_id": "samsun", "institution": "Samsun Büyükşehir Belediyesi"},
+            self.all_cities["samsun"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(s_evs), 1)
+        self.assertEqual(s_evs[0].district, "Atakum")
+
+    def test_wp_json_filters_past_recaps_and_extracts_future(self) -> None:
+        wp_items = [
+            {
+                "date": "2026-12-25T10:00:00",
+                "link": "https://kultur.istanbul/etkinlik/sanat-rotasi/",
+                "title": {"rendered": "Sanat Rotası"},
+                "content": {"rendered": "<p>29 Aralık’ta müze gezisi ücretsiz olarak gerçekleşecek.</p>"},
+                "_embedded": {
+                    "wp:featuredmedia": [{"source_url": "https://kultur.istanbul/img.jpg"}]
+                },
+            },
+            {
+                "date": "2026-12-26T10:00:00",
+                "link": "https://kultur.istanbul/etkinlik/eski-konser/",
+                "title": {"rendered": "Kış Konseri Coşkuyla Gerçekleştirildi"},
+                "content": {"rendered": "<p>29 Aralık tarihli arşiv haberi.</p>"},
+            },
+        ]
+        evs = oa.parse_wp_json(
+            wp_items,
+            {"city_id": "istanbul", "institution": "Kültür İstanbul"},
+            self.all_cities["istanbul"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].title, "Sanat Rotası")
+        self.assertEqual(evs[0].image_url, "https://kultur.istanbul/img.jpg")
+
+    def test_ssr_calendar_parses_cards_and_skips_past(self) -> None:
+        html_page = """
+        <html><body><main>
+          <div class="events-upcoming">
+            <a href="/etkinlikler/kis-yuzme-maratonu">
+              16 Oca 21. Uluslararası Datça Açık Deniz Kış Yüzme Maratonu 🕒 09:00 📍 Taşlık Plajı, Datça
+            </a>
+          </div>
+          <div class="events-past" id="tbb-event-past-2026-12">
+            <a href="/etkinlikler/eski-konser">
+              29 Ara Eski Konser Sona Erdi 🕒 20:00 📍 Meydan
+            </a>
+          </div>
+        </main></body></html>
+        """ + (" " * 400)
+        src = {
+            "city_id": "mugla",
+            "district": "Datça",
+            "institution": "Datça Belediyesi",
+            "url": "https://www.datca.bel.tr/etkinlikler",
+            "href_include": ["etkinlik"],
+        }
+        evs = oa.parse_ssr_calendar(html_page, src, self.all_cities["mugla"], now_utc=self.now_utc)
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].district, "Datça")
+        self.assertIn("Kış Yüzme Maratonu", evs[0].title)
+        self.assertIn("Taşlık Plajı", evs[0].location_name)
+
+    def test_gsb_duyurular_filters_bulletins_and_maps_official_sports(self) -> None:
+        gsb_html = (
+            "<html><body>"
+            + ("<div>pad</div>" * 900)
+            + '<a href="/Public/bulten.xlsx">52 HAFTALIK SPOR BÜLTENİ 29 Aralık 2026</a>'
+            + '<a href="/Duyuru/306395/bulten.aspx">52 HAFTALIK SPOR BÜLTENİ 29 ARALIK 2026</a>'
+            + '<a href="/Duyuru/306401/yeni-yil-kosusu.aspx">Yeni Yıl Halk Koşusu 30 Aralık 2026</a>'
+            + "</body></html>"
+        )
+        evs = oa.parse_gsb_duyurular(
+            gsb_html,
+            "izmir",
+            self.all_cities["izmir"],
+            "https://izmir.gsb.gov.tr/duyurular",
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].business_key, "official_sports")
+        self.assertEqual(evs[0].price_type, "free")
+        self.assertIn("Halk Koşusu", evs[0].title)
+
+    def test_etkinlikio_free_detection(self) -> None:
+        rss_xml = """<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>Ücretsiz Yeni Yıl Konseri</title>
+            <link>https://etkinlik.io/etkinlik/999/ucretsiz-konser</link>
+            <pubDate>Tue, 29 Dec 2026 20:00:00 +0300</pubDate>
+            <category>Konser</category>
+            <description>Halka açık ve ücretsiz konser.</description>
+          </item>
+        </channel></rss>"""
+        evs = se.parse_etkinlikio_rss(
+            rss_xml,
+            "izmir",
+            self.all_cities["izmir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].price_type, "free")
+
+    def test_regression_district_matching_sibling_cards_and_mart_prefix(self) -> None:
+        self.assertEqual(
+            se.resolve_district(self.all_cities["izmir"], "Karşıyaka İskele Galeri"),
+            "Karşıyaka",
+        )
+        self.assertEqual(
+            se.resolve_district(self.all_cities["izmir"], "Konak Metro Sanat Galerisi"),
+            "Konak",
+        )
+        self.assertEqual(self.all_cities["izmir"]["default_district"], "Konak")
+        self.assertEqual(self.all_cities["bursa"]["default_district"], "Osmangazi")
+
+        # İki kardeş <a> kartının birbirine karışmaması ve "08 Mart" başlığının kırpılmaması
+        html_page = """
+        <html><body><div class="list">
+          <a href="/etkinlikler/kis-yuzme">16 Oca 21. Kış Yüzme Maratonu 🕒 09:00 📍 Taşlık Plajı, Datça</a>
+          <a href="/etkinlikler/badem-cicegi">04 Şub 8. Badem Çiçeği Festivali 🕒 11:00 📍 Datça Merkez</a>
+          <a href="/etkinlikler/kadinlar-gunu">08 Mart Dünya Kadınlar Günü Konseri 20:00 📍 Biga Meydanı</a>
+        </div></body></html>
+        """ + (" " * 400)
+        src = {
+            "city_id": "mugla",
+            "district": "Datça",
+            "institution": "Datça Belediyesi",
+            "url": "https://www.datca.bel.tr/etkinlikler",
+            "href_include": ["etkinlik"],
+        }
+        evs = oa.parse_ssr_calendar(html_page, src, self.all_cities["mugla"], now_utc=self.now_utc)
+        self.assertEqual(len(evs), 3)
+        self.assertEqual(evs[0].location_name, "Taşlık Plajı, Datça")
+        self.assertEqual(evs[1].location_name, "Datça Merkez")
+        self.assertTrue(evs[2].title.startswith("Dünya Kadınlar Günü"))
+
+
+if __name__ == "__main__":
+    unittest.main()

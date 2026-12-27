@@ -1,0 +1,242 @@
+{
+  "updated_at": "2026-12-27",
+  "phase": "faz2_buyuksehir",
+  "summary": {
+    "scanned_metropolitan_cities": 30,
+    "tier1_structured_feeds_and_apis": 8,
+    "tier2_clean_ssr_calendars": 11,
+    "ankara_domain_correction": "Muse tested abb.gov.tr (DNS fail). Verified real domains: https://kultursanat.ankara.bel.tr/event, https://www.ankara.bel.tr/etkinlikler, https://genclikvespor.ankara.bel.tr/etkinlikler?track=spor",
+    "skipped_spa_or_no_calendar": 10
+  },
+  "tier1_structured": [
+    {
+      "city_id": "izmir",
+      "institution": "İzmir Büyükşehir Belediyesi",
+      "events_url": "https://kultursanat.izmir.bel.tr/",
+      "api_or_feed_url": "https://openapi.izmir.bel.tr/api/ibb/kultursanat/etkinlikler",
+      "fallback_api_url": "https://acikveriwapi.izmir.bel.tr/KulturSanat/EtkinlikleriGetir",
+      "access_type": "json_api",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": true,
+      "has_location": true,
+      "notes": "Adi, Tur, EtkinlikBaslamaTarihi, EtkinlikBitisTarihi, EtkinlikMerkezi, UcretsizMi, BiletSatisLinki, Resim."
+    },
+    {
+      "city_id": "bursa",
+      "institution": "Bursa Büyükşehir Belediyesi",
+      "events_url": "https://www.bursa.bel.tr/etkinlik",
+      "api_or_feed_url": "https://www.bursa.bel.tr/etkinlik/takvim.ics",
+      "access_type": "ics",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "81 VEVENT; DTSTART/DTEND (uzun sergilerde yıl aralığı dahil), SUMMARY, LOCATION, URL, CATEGORIES."
+    },
+    {
+      "city_id": "samsun",
+      "institution": "Samsun Büyükşehir Belediyesi",
+      "events_url": "https://www.samsun.bel.tr/guncel/etkinlikler",
+      "api_or_feed_url": "https://samsun.bel.tr/api/public/guncel/etkinlikler",
+      "access_type": "json_api",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "JSON data[]; title, slug, content, image, location, categories, seanslar[].tesis + tarih/baslangicSaati/bitisSaati."
+    },
+    {
+      "city_id": "konya",
+      "institution": "Konya Büyükşehir Belediyesi",
+      "events_url": "https://www.konya.bel.tr/etkinlik",
+      "api_or_feed_url": "https://kultursanatkonya.com/",
+      "access_type": "nextjs_data",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": true,
+      "has_location": true,
+      "notes": "Portal __NEXT_DATA__ içinde events[]: startedAt, endedAt, venueName, price, posterUrl."
+    },
+    {
+      "city_id": "istanbul",
+      "institution": "İstanbul Büyükşehir Belediyesi (Kültür İstanbul)",
+      "events_url": "https://kultur.istanbul/etkinlikler/",
+      "api_or_feed_url": "https://kultur.istanbul/wp-json/wp/v2/event_listing?per_page=50",
+      "secondary_api_url": "https://webapi.ibb.istanbul/api/icerikler?filters[icerik_turu][slug][$eq]=etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "SSR listede tarih aralıkları (28 Kas-27 Ara, 29 Ara-07 Şub). WP REST event_listing tarih meta'sı dönmüyor; SSR liste tercih edilmeli."
+    },
+    {
+      "city_id": "hatay",
+      "institution": "Hatay Büyükşehir Belediyesi",
+      "events_url": "https://www.hatay.bel.tr/etkinlikler",
+      "api_or_feed_url": "https://www.hatay.bel.tr/api/events?language=tr-TR&skip=0&take=50&search=",
+      "access_type": "json_api",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "JSON items: id/name/url/date/image; güncellik akışı izlenmeli."
+    },
+    {
+      "city_id": "sanliurfa",
+      "institution": "Şanlıurfa Büyükşehir Belediyesi",
+      "events_url": "https://www.sanliurfa.bel.tr/etkinlikler?year=2026&month=12",
+      "api_or_feed_url": "https://www.sanliurfa.bel.tr/etkinlikler?year={year}&month={month}",
+      "access_type": "json_api",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "Endpoint JSON {events:[]} döndürüyor; aylık sorgulanabilir."
+    },
+    {
+      "city_id": "kocaeli",
+      "institution": "Kocaeli Büyükşehir Belediyesi",
+      "events_url": "https://www.kocaeli.bel.tr/kultur-ve-sanatin-merkezi.html",
+      "api_or_feed_url": "https://www.kocaeli.bel.tr/rss.xml",
+      "access_type": "rss",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "RSS çalışıyor (genel haber akışı); etkinlik anahtar kelime filtresi şart."
+    }
+  ],
+  "tier2_ssr_calendars": [
+    {
+      "city_id": "ankara",
+      "institution": "Ankara Büyükşehir Belediyesi",
+      "events_url": "https://kultursanat.ankara.bel.tr/event",
+      "secondary_urls": [
+        "https://www.ankara.bel.tr/etkinlikler",
+        "https://genclikvespor.ankara.bel.tr/etkinlikler?track=spor"
+      ],
+      "access_type": "html_ssr_pending_verify",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Muse abb.gov.tr denediği için DNS hatası aldı. Gerçek portallar ankara.bel.tr altında bulundu; kodlama aşamasında doğrudan test edilecek."
+    },
+    {
+      "city_id": "tekirdag",
+      "institution": "Tekirdağ Büyükşehir Belediyesi",
+      "events_url": "https://www.tekirdag.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": true,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Çok zengin SSR takvim (Yaklaşan Etkinlikler)."
+    },
+    {
+      "city_id": "mugla",
+      "institution": "Muğla Büyükşehir Belediyesi",
+      "events_url": "https://www.mugla.bel.tr/etkinlik",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Zengin SSR liste; detay: /etkinlik/{slug}."
+    },
+    {
+      "city_id": "diyarbakir",
+      "institution": "Diyarbakır Büyükşehir Belediyesi",
+      "events_url": "https://www.diyarbakir.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Kategoriler + Son Etkinlikler SSR; detayda tarih+saat."
+    },
+    {
+      "city_id": "manisa",
+      "institution": "Manisa Büyükşehir Belediyesi",
+      "events_url": "https://kultur.manisa.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Kültür portalı SSR; detay /etkinlik-detay/{id}."
+    },
+    {
+      "city_id": "ordu",
+      "institution": "Ordu Büyükşehir Belediyesi",
+      "events_url": "https://www.ordu.bel.tr/sayfa/kultur-takvimi",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Kültür Takvimi + /etkinlik/{slug} SSR."
+    },
+    {
+      "city_id": "gaziantep",
+      "institution": "Gaziantep Büyükşehir Belediyesi",
+      "events_url": "https://www.gaziantepkultursanat.com/",
+      "secondary_urls": ["https://www.gaziantepkultursanat.com/etkinlik-takvimi"],
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "Kültür Sanat Portalı SSR (Yaklaşan etkinlikler)."
+    },
+    {
+      "city_id": "kayseri",
+      "institution": "Kayseri Büyükşehir Belediyesi",
+      "events_url": "https://www.kayseri.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "ASP.NET SSR liste; detay /etkinlikler/{slug}."
+    },
+    {
+      "city_id": "malatya",
+      "institution": "Malatya Büyükşehir Belediyesi",
+      "events_url": "https://www.malatya.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": true,
+      "notes": "SSR liste + yer bilgisi."
+    },
+    {
+      "city_id": "mersin",
+      "institution": "Mersin Büyükşehir Belediyesi",
+      "events_url": "https://www.mersin.bel.tr/etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "Detay linkleri /etkinlik/{slug}-{id}; requests gövdesi ince, kontrol edilecek."
+    },
+    {
+      "city_id": "trabzon",
+      "institution": "Trabzon Büyükşehir Belediyesi",
+      "events_url": "https://kurumsal.trabzon.bel.tr/Etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "Kurumsal alt site SSR liste."
+    },
+    {
+      "city_id": "eskisehir",
+      "institution": "Eskişehir Büyükşehir Belediyesi",
+      "events_url": "https://www.eskisehir.bel.tr/tum-etkinlikler",
+      "access_type": "html_ssr",
+      "has_start_and_end_date": false,
+      "has_free_paid_info": false,
+      "has_location": false,
+      "notes": "ISO-8859-9 PHP SSR; tarih metni zayıf, detay kontrol edilmeli."
+    }
+  ],
+  "skipped": [
+    {"city_id": "antalya", "reason": "Vue SPA XHR"},
+    {"city_id": "adana", "reason": "JS sekme / takvim yok"},
+    {"city_id": "aydin", "reason": "JS liste"},
+    {"city_id": "balikesir", "reason": "Etkinlik listesi doğrulanamadı"},
+    {"city_id": "denizli", "reason": "Vue E-Bilet XHR"},
+    {"city_id": "erzurum", "reason": "Liste doğrulanamadı"},
+    {"city_id": "kahramanmaras", "reason": "Dijital envanter, takvim yok"},
+    {"city_id": "mardin", "reason": "/etkinlikler 404"},
+    {"city_id": "sakarya", "reason": "SPA; Public API Events 403"},
+    {"city_id": "van", "reason": "/etkinlikler 404"}
+  ]
+}

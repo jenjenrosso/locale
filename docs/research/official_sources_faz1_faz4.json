@@ -1,0 +1,35 @@
+{
+  "updated_at": "2026-12-27",
+  "phases_completed": ["faz1_merkezi", "faz4_ilceler"],
+  "faz1_summary": {
+    "gsb_common_cms": "https://{city_id}.gsb.gov.tr/duyurular (81 il ortak SSR derin link; gelecek tarih + etkinlik filtresi gerekir)",
+    "ktb_common_cms": "https://{city_id}.ktb.gov.tr (81 il ASP.NET /TR-{id}/{slug}.html; yavaş ama zengin kültür-sanat duyurusu)",
+    "valilik_kaymakamlik": "elendi (e-İçişleri ortak şablon; protokol/sınav/ihale ağırlıklı, etkinlik takvimi yok)"
+  },
+  "faz4_tier1_clean_calendars": [
+    {"city_id": "mugla", "district": "Datça", "institution": "Datça Belediyesi", "events_url": "https://www.datca.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": false, "has_location": true},
+    {"city_id": "konya", "district": "Ereğli", "institution": "Ereğli Belediyesi", "events_url": "https://www.eregli.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": false, "has_free_paid_info": true, "has_location": true},
+    {"city_id": "istanbul", "district": "Bakırköy", "institution": "Bakırköy Belediyesi", "events_url": "https://www.bakirkoy.bel.tr/etkinliklerimiz", "access_type": "html_ssr", "has_start_and_end_date": true, "has_location": true},
+    {"city_id": "istanbul", "district": "Kadıköy", "institution": "Kadıköy Belediyesi", "events_url": "https://kultursanat.kadikoy.bel.tr/tr/kadikoyde-kultur-sanat", "access_type": "html_ssr", "has_start_and_end_date": false, "has_location": true},
+    {"city_id": "istanbul", "district": "Beyoğlu", "institution": "Beyoğlu Belediyesi", "events_url": "https://beyoglu.bel.tr/kultur-sanat/", "api_or_feed_url": "https://beyoglu.bel.tr/wp-json/wp/v2/posts?per_page=50", "access_type": "wp_json"},
+    {"city_id": "izmir", "district": "Karşıyaka", "institution": "Karşıyaka Belediyesi", "events_url": "https://www.karsiyaka.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": true, "has_location": true},
+    {"city_id": "izmir", "district": "Konak", "institution": "Konak Belediyesi", "events_url": "https://www.konak.bel.tr/tr/etkinlikler", "access_type": "html_ssr"},
+    {"city_id": "bursa", "district": "Nilüfer", "institution": "Nilüfer Belediyesi", "events_url": "https://www.nilufer.bel.tr/etkinlikler", "access_type": "html_ssr"},
+    {"city_id": "bursa", "district": "İnegöl", "institution": "İnegöl Belediyesi", "events_url": "https://www.inegol.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": true, "has_location": true},
+    {"city_id": "bursa", "district": "Gemlik", "institution": "Gemlik Belediyesi", "events_url": "https://www.gemlik.bel.tr/tr/etkinlikler", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "bursa", "district": "Mudanya", "institution": "Mudanya Belediyesi", "events_url": "https://mudanya.bel.tr/etkinlikler", "access_type": "html_ssr"},
+    {"city_id": "eskisehir", "district": "Odunpazarı", "institution": "Odunpazarı Belediyesi", "events_url": "https://www.odunpazari.bel.tr/guncel/etkinlikler", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "antalya", "district": "Alanya", "institution": "Alanya Belediyesi", "events_url": "https://www.alanya.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": true, "has_location": true},
+    {"city_id": "zonguldak", "district": "Karadeniz Ereğli", "institution": "Kdz. Ereğli Belediyesi", "events_url": "https://www.kdzeregli.bel.tr/etkinlikler", "access_type": "html_ssr", "has_start_and_end_date": true, "has_location": true},
+    {"city_id": "ordu", "district": "Fatsa", "institution": "Fatsa Belediyesi", "events_url": "https://www.fatsa.bel.tr/etkinlikler", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "ordu", "district": "Ünye", "institution": "Ünye Belediyesi", "events_url": "https://www.unye.bel.tr/etkinlik/", "api_or_feed_url": "https://www.unye.bel.tr/wp-json/wp/v2/etkinlik?per_page=50", "access_type": "wp_json"},
+    {"city_id": "mersin", "district": "Erdemli", "institution": "Erdemli Belediyesi", "events_url": "https://erdemli.bel.tr/guncel/etkinlikler", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "nevsehir", "district": "Ürgüp", "institution": "Ürgüp Belediyesi", "events_url": "https://etkinlik.urgup.bel.tr/", "access_type": "html_ssr", "has_free_paid_info": true, "has_location": true},
+    {"city_id": "tekirdag", "district": "Çerkezköy", "institution": "Çerkezköy Belediyesi", "events_url": "https://www.cerkezkoy.bel.tr/etkinlikler", "api_or_feed_url": "https://etkinlik.cerkezkoy.bel.tr/", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "kocaeli", "district": "Gebze", "institution": "Gebze Belediyesi", "events_url": "https://www.gebze.bel.tr/etkinlik.html", "access_type": "html_ssr", "has_location": true},
+    {"city_id": "canakkale", "district": "Biga", "institution": "Biga Belediyesi", "events_url": "https://www.biga.bel.tr/etkinlikler", "access_type": "html_ssr"},
+    {"city_id": "canakkale", "district": "Bozcaada", "institution": "Bozcaada Belediyesi", "events_url": "https://www.bozcaada.bel.tr/etkinlikler/", "api_or_feed_url": "https://www.bozcaada.bel.tr/wp-json/wp/v2/posts?categories=102&per_page=50", "access_type": "wp_json"},
+    {"city_id": "mugla", "district": "Bodrum", "institution": "Bodrum Belediyesi", "events_url": "https://www.bodrum.bel.tr/etkinlik_takvimi", "access_type": "html_ssr"},
+    {"city_id": "balikesir", "district": "Ayvalık", "institution": "Ayvalık Belediyesi", "events_url": "https://www.ayvalik.bel.tr/Gundem/Etkinlikler", "access_type": "html_ssr"}
+  ]
+}

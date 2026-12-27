@@ -1,0 +1,1892 @@
+#!/usr/bin/env python3
+"""
+Locale — Türkiye Geneli Resmî Kurum (Büyükşehir, İl/İlçe Belediyesi ve 81 İl GSB)
+Modüler Etkinlik Adaptörleri.
+
+Üç dalga halinde tek konfigürasyondan (`scripts/config/official_sources_tr.json`) beslenir:
+  - official_api : Yapısal JSON / ICS / Next.js / WordPress REST kaynakları (Dalga 1)
+  - official_ssr : Ortak SSR etkinlik takvimi kart ayrıştırıcısı (Dalga 2)
+  - official_gsb : 81 il ortak Gençlik ve Spor İl Müdürlüğü `/duyurular` adaptörü (Dalga 3)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import pathlib
+import re
+import urllib.parse
+from typing import TYPE_CHECKING, Any
+
+import requests
+from bs4 import BeautifulSoup, Tag
+
+if TYPE_CHECKING:
+    from sync_events import SyncedEvent
+
+TR_TZ = dt.timezone(dt.timedelta(hours=3))
+UTC_TZ = dt.timezone.utc
+
+# Uzun ve kısaltılmış Türkçe ay adları (ASCII ve Türkçe karakterli)
+TR_MONTHS_EXTENDED: dict[str, int] = {
+    "ocak": 1,
+    "oca": 1,
+    "şubat": 2,
+    "subat": 2,
+    "şub": 2,
+    "sub": 2,
+    "mart": 3,
+    "mar": 3,
+    "nisan": 4,
+    "nis": 4,
+    "mayıs": 5,
+    "mayis": 5,
+    "may": 5,
+    "haziran": 6,
+    "haz": 6,
+    "temmuz": 7,
+    "tem": 7,
+    "ağustos": 8,
+    "agustos": 8,
+    "ağu": 8,
+    "agu": 8,
+    "eylül": 9,
+    "eylul": 9,
+    "eyl": 9,
+    "ekim": 10,
+    "eki": 10,
+    "kasım": 11,
+    "kasim": 11,
+    "kas": 11,
+    "aralık": 12,
+    "aralik": 12,
+    "ara": 12,
+}
+
+# Uzun adlar önce eşleşsin diye uzunluğa göre sıralı regex kalıbı
+_MONTH_PATTERN = "|".join(sorted(TR_MONTHS_EXTENDED.keys(), key=len, reverse=True))
+_MONTH_SUFFIX = r"(?:['’][a-zçğıöşü]{1,5})?(?![a-zçğıöşü])"
+
+# Geçmiş zamanlı haber / etkinlik özeti veya idari duyuru filtreleri
+PAST_TENSE_PATTERNS = (
+    "gerçekleştirildi",
+    "gerceklestirildi",
+    "gerçekleşti",
+    "gerceklesti",
+    "tamamlandı",
+    "tamamlandi",
+    "sona erdi",
+    "düzenlendi",
+    "duzenlendi",
+    "buluştu",
+    "bulustu",
+    "damga vurdu",
+    "büyük ilgi gördü",
+    "buyuk ilgi gordu",
+    "coşkuyla kutlandı",
+    "coskuyla kutlandi",
+    "renkli görüntülere sahne oldu",
+    "ödüllerini aldı",
+    "odullerini aldi",
+    "madalya kazandı",
+    "madalya kazandi",
+    "dereceye girdi",
+    "şampiyon oldu",
+    "sampiyon oldu",
+    "başarıyla sonuçlandı",
+    "basariyla sonuclandi",
+    "ağırladı",
+    "agirladi",
+    "ziyaret etti",
+    "dolu bir gece",
+    "geçmiş etkinlik",
+    "gecmis etkinlik",
+)
+
+NON_EVENT_ADMIN_PATTERNS = (
+    "ihale",
+    "meclis toplantı",
+    "meclis toplanti",
+    "meclis gündem",
+    "meclis gundem",
+    "meclis karar",
+    "encümen",
+    "encumen",
+    "askı ilanı",
+    "aski ilani",
+    "imar planı",
+    "imar plani",
+    "su kesintisi",
+    "elektrik kesintisi",
+    "vefat",
+    "taziye",
+    "başsağlığı",
+    "bassagligi",
+    "sınav sonucu",
+    "sinav sonucu",
+    "sınav sonuç",
+    "sinav sonuc",
+    "mülakat",
+    "mulakat",
+    "personel alım",
+    "personel alim",
+    "memur alım",
+    "memur alim",
+    "işçi alım",
+    "isci alim",
+    "kura sonucu",
+    "atama duyuru",
+    "görevlendirme",
+    "gorevlendirme",
+    "yurt başvuru",
+    "yurt basvuru",
+    "burs başvuru",
+    "burs basvuru",
+    "kredi başvuru",
+    "kredi basvuru",
+    "nöbetçi eczane",
+    "nobetci eczane",
+    "ücret tarifesi",
+    "ucret tarifesi",
+    "rayiç bedel",
+    "rayic bedel",
+    "haftalık spor bülteni",
+    "haftalik spor bulteni",
+    "haftalık bülten",
+    "haftalik bulten",
+)
+
+CULTURE_EVENT_KEYWORDS = (
+    "etkinlik",
+    "konser",
+    "tiyatro",
+    "sergi",
+    "festival",
+    "atölye",
+    "atolye",
+    "söyleşi",
+    "soylesi",
+    "gösteri",
+    "gosteri",
+    "dinleti",
+    "resital",
+    "şenlik",
+    "senlik",
+    "panayır",
+    "panayir",
+    "panel",
+    "konferans",
+    "sempozyum",
+    "seminer",
+    "sinema",
+    "film gösterim",
+    "bando",
+    "mehteran",
+    "opera",
+    "bale",
+    "stand-up",
+    "standup",
+    "müzikal",
+    "muzikal",
+    "turnuva",
+    "maraton",
+    "koşu",
+    "kosu",
+    "yürüyüş",
+    "yuruyus",
+    "bisiklet",
+    "pilates",
+    "yoga",
+    "kamp",
+    "fuar",
+    "rota",
+    "gezi",
+)
+
+SPORTS_EVENT_KEYWORDS = (
+    "turnuva",
+    "şampiyona",
+    "sampiyona",
+    "yarış",
+    "yaris",
+    "maraton",
+    "koşu",
+    "kosu",
+    "yürüyüş",
+    "yuruyus",
+    "bisiklet",
+    "müsabaka",
+    "musabaka",
+    "etkinlik",
+    "festival",
+    "şenlik",
+    "senlik",
+    "kamp",
+    "spor okulu",
+    "yaz spor",
+    "kış spor",
+    "yüzme",
+    "yuzme",
+    "atletizm",
+    "basketbol",
+    "voleybol",
+    "futbol",
+    "tenis",
+    "satranç",
+    "satranc",
+    "okçuluk",
+    "okculuk",
+    "güreş",
+    "gures",
+    "pilates",
+    "yoga",
+    "doğa yürüyüş",
+    "doga yuruyus",
+)
+
+FREE_HINTS = (
+    "ücretsiz",
+    "ucretsiz",
+    "halka açık",
+    "halka acik",
+    "katılım ücretsiz",
+    "katilim ucretsiz",
+    "giriş ücretsiz",
+    "giris ucretsiz",
+    "ücretsizdir",
+    "ucretsizdir",
+    "bedelsiz",
+)
+
+PAID_HINTS = (
+    "ücretli",
+    "ucretli",
+    "biletix",
+    "bubilet",
+    "biletinial",
+    "passo",
+    "mobilet",
+    "passo.com",
+    "tl'den",
+    "₺",
+)
+
+API_ADAPTERS = {
+    "izmir_openapi",
+    "izmir_acikveri",
+    "ics_calendar",
+    "konya_nextjs",
+    "samsun_api",
+    "hatay_api",
+    "sanliurfa_api",
+    "wp_json",
+}
+
+SSR_ADAPTERS = {"ssr_calendar"}
+
+
+# ---------------------------------------------------------------------------
+# Ortak Yardımcılar (Tarih Aralığı, Fiyat, Filtre, Pencere)
+# ---------------------------------------------------------------------------
+
+def _clean(text: str | None) -> str:
+    return re.sub(r"\s+", " ", html.unescape(text or "")).strip()
+
+
+def _tr_lower(text: str | None) -> str:
+    if not text:
+        return ""
+    return text.replace("İ", "i").replace("I", "ı").lower()
+
+
+def is_past_tense_or_non_event(title: str, body: str = "") -> bool:
+    t_low = _tr_lower(title)
+    combined = f"{t_low} {_tr_lower(body[:300])}"
+    if any(p in t_low for p in PAST_TENSE_PATTERNS):
+        return True
+    if any(p in combined for p in NON_EVENT_ADMIN_PATTERNS):
+        return True
+    return False
+
+
+def has_keyword(text: str, keywords: tuple[str, ...]) -> bool:
+    low = _tr_lower(text)
+    return any(kw in low for kw in keywords)
+
+
+def detect_price_info(
+    text: str,
+    *,
+    is_free_flag: bool | None = None,
+    price_value: Any = None,
+    ticket_url: str | None = None,
+    default_municipal_free: bool = False,
+) -> tuple[str, str]:
+    """
+    Ücretsiz/ücretli tespiti yapar.
+    Öncelik: açık bool flag -> sayısal fiyat -> metin ipucu -> bilet linki -> varsayılan.
+    """
+    if is_free_flag is True:
+        return "free", "Ücretsiz"
+    if is_free_flag is False:
+        return "paid", "Bilet bilgisi kaynak sitede"
+
+    if price_value is not None and str(price_value).strip() != "":
+        raw_p = str(price_value).strip()
+        low_p = _tr_lower(raw_p)
+        if any(h in low_p for h in FREE_HINTS) or raw_p in ("0", "0.0", "0.00"):
+            return "free", "Ücretsiz"
+        num_m = re.search(r"(\d+(?:[.,]\d+)?)", raw_p)
+        if num_m:
+            try:
+                val = float(num_m.group(1).replace(",", "."))
+                if val == 0:
+                    return "free", "Ücretsiz"
+                formatted = f"{int(round(val)):,}".replace(",", ".")
+                return "paid", f"{formatted} TL'den başlayan"
+            except ValueError:
+                pass
+
+    low_txt = _tr_lower(text)
+    has_free = any(h in low_txt for h in FREE_HINTS)
+    has_paid = any(h in low_txt for h in PAID_HINTS) or bool(
+        re.search(r"\b\d{2,5}\s*(?:tl|₺)\b", low_txt)
+    )
+    if has_free and not has_paid:
+        return "free", "Ücretsiz"
+    if has_paid:
+        return "paid", "Bilet bilgisi kaynak sitede"
+
+    if ticket_url and any(
+        dom in ticket_url.lower()
+        for dom in ("biletix", "bubilet", "biletinial", "passo", "mobilet", "bilet")
+    ):
+        return "paid", "Bilet bilgisi kaynak sitede"
+
+    if default_municipal_free:
+        return "free", "Ücretsiz / Detay kaynak sitede"
+
+    return "paid", "Bilet bilgisi kaynak sitede"
+
+
+def is_event_active_in_window(
+    event_start_utc: dt.datetime,
+    expires_utc: dt.datetime | None = None,
+    now_utc: dt.datetime | None = None,
+) -> bool:
+    """
+    90 günlük başlangıç sınırı + devam eden uzun süreli sergiler için esnek pencere.
+    Supabase constraint'leri:
+      - event_start_at <= now() + 90 days
+      - expires_at > now() (starts_at)
+      - expires_at >= event_start_at
+    """
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    max_start = now + dt.timedelta(days=89)
+    if event_start_utc > max_start:
+        return False
+    if expires_utc is not None:
+        if expires_utc > now and expires_utc >= event_start_utc:
+            return event_start_utc >= now - dt.timedelta(days=365)
+        return False
+    return now < event_start_utc
+
+
+def _safe_tr_dt(year: int, month: int, day: int, hour: int, minute: int) -> dt.datetime | None:
+    try:
+        return dt.datetime(year, month, day, hour, minute, tzinfo=TR_TZ)
+    except ValueError:
+        return None
+
+
+def _resolve_yearless_date(
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    now_tr: dt.datetime,
+    default_year: int | None,
+) -> dt.datetime | None:
+    base_year = default_year or now_tr.year
+    cand = _safe_tr_dt(base_year, month, day, hour, minute)
+    if cand is None:
+        return None
+    # Yıl belirtilmemişse ve tarih >35 gün geçmişteyse gelecek yıla sar (örn. Aralıkta "16 Oca").
+    if default_year is None and cand < now_tr - dt.timedelta(days=35):
+        rolled = _safe_tr_dt(base_year + 1, month, day, hour, minute)
+        if rolled is not None:
+            return rolled
+    return cand
+
+
+def parse_turkish_date_range(
+    text: str,
+    *,
+    default_year: int | None = None,
+    now_utc: dt.datetime | None = None,
+) -> tuple[dt.datetime, dt.datetime | None] | None:
+    """
+    Türkçe tekil tarih, saat aralığı veya çok günlü tarih aralığını (sergi/festival)
+    UTC `(start_utc, end_utc_or_none)` olarak ayrıştırır.
+
+    Örnekler:
+      - "2 Nisan - 31 Aralık 2026"
+      - "29 Ara - 07 Şub"
+      - "18-20 Aralık 2026"
+      - "24 Aralık 2026 - 01 Ocak 2027"
+      - "18.12.2026 - 25.12.2026"
+      - "27 Aralık 2026 13:00 - 14:30"
+      - "29 Aralık’tan itibaren"
+      - "16 Oca 09:00"
+    """
+    if not text:
+        return None
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    now_tr = now.astimezone(TR_TZ)
+    low = _tr_lower(text)
+
+    # Saat aralığı: "13:00 - 14:30" veya tek saat "Saat: 19:30" / "09:00"
+    start_hour, start_min = 10, 0
+    end_hour, end_min = None, None
+    time_range_m = re.search(
+        r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*[-–—]\s*([01]?\d|2[0-3])[:.]([0-5]\d)\b",
+        low,
+    )
+    if time_range_m:
+        start_hour, start_min = int(time_range_m.group(1)), int(time_range_m.group(2))
+        end_hour, end_min = int(time_range_m.group(3)), int(time_range_m.group(4))
+    else:
+        time_m = re.search(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b", low)
+        if time_m:
+            start_hour, start_min = int(time_m.group(1)), int(time_m.group(2))
+        else:
+            start_hour, start_min = 19, 0
+
+    # 1) İki farklı ay / tam aralık: "2 Nisan [2026] - 31 Aralık [2026]" veya "29 Ara - 07 Şub"
+    m_full_range = re.search(
+        rf"\b(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?"
+        rf"\s*[-–—]\s*"
+        rf"(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?",
+        low,
+    )
+    if m_full_range:
+        d1, mo1_s, y1_s, d2, mo2_s, y2_s = m_full_range.groups()
+        mo1 = TR_MONTHS_EXTENDED[mo1_s]
+        mo2 = TR_MONTHS_EXTENDED[mo2_s]
+        y1 = int(y1_s) if y1_s else None
+        y2 = int(y2_s) if y2_s else None
+        if y1 is None and y2 is not None:
+            y1 = y2 - 1 if mo1 > mo2 else y2
+        elif y1 is not None and y2 is None:
+            y2 = y1 + 1 if mo2 < mo1 else y1
+
+        if y1 is not None and y2 is not None:
+            s_dt = _safe_tr_dt(y1, mo1, int(d1), start_hour, start_min)
+            e_dt = _safe_tr_dt(y2, mo2, int(d2), 23, 59)
+        else:
+            s_dt = _resolve_yearless_date(mo1, int(d1), start_hour, start_min, now_tr, default_year)
+            if s_dt is None:
+                return None
+            e_year = s_dt.year + (1 if mo2 < mo1 else 0)
+            e_dt = _safe_tr_dt(e_year, mo2, int(d2), 23, 59)
+        if s_dt and e_dt and e_dt >= s_dt:
+            return s_dt.astimezone(UTC_TZ), e_dt.astimezone(UTC_TZ)
+
+    # 2) Aynı ay içinde gün aralığı: "18-20 Aralık 2026" veya "18 - 20 Ara"
+    m_same_mo = re.search(
+        rf"\b(\d{{1,2}})\s*[-–—]\s*(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?",
+        low,
+    )
+    if m_same_mo:
+        d1, d2, mo_s, y_s = m_same_mo.groups()
+        mo = TR_MONTHS_EXTENDED[mo_s]
+        if int(d1) <= 31 and int(d2) <= 31 and int(d2) >= int(d1):
+            if y_s:
+                s_dt = _safe_tr_dt(int(y_s), mo, int(d1), start_hour, start_min)
+                e_dt = _safe_tr_dt(int(y_s), mo, int(d2), 23, 59)
+            else:
+                s_dt = _resolve_yearless_date(mo, int(d1), start_hour, start_min, now_tr, default_year)
+                e_dt = _safe_tr_dt(s_dt.year, mo, int(d2), 23, 59) if s_dt else None
+            if s_dt and e_dt and e_dt >= s_dt:
+                return s_dt.astimezone(UTC_TZ), e_dt.astimezone(UTC_TZ)
+
+    # 3) Sayısal tarih aralığı: "18.12.2026 - 25.12.2026"
+    m_num_range = re.search(
+        r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\s*[-–—]\s*(\d{1,2})[./](\d{1,2})[./](\d{4})\b",
+        low,
+    )
+    if m_num_range:
+        d1, mo1, y1, d2, mo2, y2 = (int(x) for x in m_num_range.groups())
+        s_dt = _safe_tr_dt(y1, mo1, d1, start_hour, start_min)
+        e_dt = _safe_tr_dt(y2, mo2, d2, 23, 59)
+        if s_dt and e_dt and e_dt >= s_dt:
+            return s_dt.astimezone(UTC_TZ), e_dt.astimezone(UTC_TZ)
+
+    # 4) Tekil yazılı Türkçe tarih: "27 Aralık 2026", "29 Aralık’tan", "16 Oca"
+    m_single = re.search(
+        rf"\b(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?",
+        low,
+    )
+    if m_single:
+        d_s, mo_s, y_s = m_single.groups()
+        mo = TR_MONTHS_EXTENDED[mo_s]
+        if y_s:
+            s_dt = _safe_tr_dt(int(y_s), mo, int(d_s), start_hour, start_min)
+        else:
+            s_dt = _resolve_yearless_date(mo, int(d_s), start_hour, start_min, now_tr, default_year)
+        if s_dt:
+            e_dt = (
+                _safe_tr_dt(s_dt.year, s_dt.month, s_dt.day, end_hour, end_min)
+                if end_hour is not None and end_min is not None
+                else None
+            )
+            if e_dt and e_dt < s_dt:
+                e_dt = None
+            return s_dt.astimezone(UTC_TZ), (e_dt.astimezone(UTC_TZ) if e_dt else None)
+
+    # 5) Tekil sayısal tarih: "27.12.2026" veya "27/12/2026" veya "2026-12-27"
+    m_num = re.search(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b", low)
+    if m_num:
+        d, mo, y = int(m_num.group(1)), int(m_num.group(2)), int(m_num.group(3))
+        s_dt = _safe_tr_dt(y, mo, d, start_hour, start_min)
+        if s_dt:
+            e_dt = (
+                _safe_tr_dt(y, mo, d, end_hour, end_min)
+                if end_hour is not None and end_min is not None
+                else None
+            )
+            return s_dt.astimezone(UTC_TZ), (e_dt.astimezone(UTC_TZ) if e_dt and e_dt >= s_dt else None)
+
+    m_iso = re.search(r"\b(20\d{2})-(\d{2})-(\d{2})\b", low)
+    if m_iso:
+        y, mo, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+        s_dt = _safe_tr_dt(y, mo, d, start_hour, start_min)
+        if s_dt:
+            return s_dt.astimezone(UTC_TZ), None
+
+    return None
+
+
+def _parse_iso_dt(raw: str | None) -> dt.datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    val = raw.strip().replace("Z", "+00:00")
+    # "2026-12-27 16:00" formatı da desteklenir
+    try:
+        parsed = dt.datetime.fromisoformat(val)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=TR_TZ)
+    return parsed.astimezone(UTC_TZ)
+
+
+def _format_end_date_note(start_utc: dt.datetime, end_utc: dt.datetime | None) -> str:
+    if end_utc is None or (end_utc - start_utc) < dt.timedelta(hours=24):
+        return ""
+    tr_end = end_utc.astimezone(TR_TZ)
+    months_tr = (
+        "",
+        "Ocak",
+        "Şubat",
+        "Mart",
+        "Nisan",
+        "Mayıs",
+        "Haziran",
+        "Temmuz",
+        "Ağustos",
+        "Eylül",
+        "Ekim",
+        "Kasım",
+        "Aralık",
+    )
+    return f"Bitiş Tarihi: {tr_end.day} {months_tr[tr_end.month]} {tr_end.year}. "
+
+
+def _build_event(
+    *,
+    source: str,
+    business_key: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    institution: str,
+    title: str,
+    body: str,
+    start_utc: dt.datetime,
+    end_utc: dt.datetime | None,
+    source_url: str,
+    location_name: str,
+    district_hint: str | None = None,
+    price_type: str = "free",
+    price_text: str = "Ücretsiz / Detay kaynak sitede",
+    image_url: str | None = None,
+    ticket_url: str | None = None,
+    now_utc: dt.datetime | None = None,
+) -> SyncedEvent | None:
+    import sync_events as se
+
+    clamped_title = se.clamp_title(title)
+    if len(clamped_title) < 3:
+        return None
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    expires_utc = end_utc if (end_utc and end_utc >= start_utc) else (start_utc + dt.timedelta(hours=6))
+    if not is_event_active_in_window(start_utc, expires_utc, now_utc=now):
+        return None
+
+    district = se.resolve_district(
+        city_cfg,
+        district_hint,
+        location_name,
+        clamped_title,
+    )
+    clean_loc = _clean(location_name) or f"{district}, {city_cfg['name']}"
+    end_note = _format_end_date_note(start_utc, end_utc)
+    desc_body = f"{end_note}{_clean(body)}" if _clean(body) else f"{end_note}{clamped_title} — {clean_loc}."
+    description = se.build_attributed_description(desc_body, institution, source_url)
+
+    return se.SyncedEvent(
+        source=source,
+        business_key=business_key,
+        city_id=city_id,
+        district=district,
+        title=clamped_title,
+        description=description,
+        event_start_at=start_utc,
+        expires_at=expires_utc,
+        source_url=source_url,
+        source_label=institution,
+        price_type=price_type,
+        price_text=price_text,
+        location_name=clean_loc,
+        location_maps_url=se.build_maps_url(clean_loc, city_cfg["name"]),
+        image_url=se.sanitize_image_url(image_url),
+        ticket_url=ticket_url,
+    )
+
+
+def _http_get_soft(
+    session: requests.Session,
+    url: str,
+    *,
+    params: dict[str, Any] | None = None,
+    timeout: float | tuple[float, float] = (5, 10),
+    retries: int = 2,
+) -> requests.Response:
+    last_exc: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = session.get(url, params=params, timeout=timeout)
+            resp.raise_for_status()
+            return resp
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                continue
+    assert last_exc is not None
+    raise last_exc
+
+
+# ---------------------------------------------------------------------------
+# DALGA 1 — Yapısal API / ICS / Next.js / WordPress REST Adaptörleri
+# ---------------------------------------------------------------------------
+
+def parse_izmir_openapi(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://kultursanat.izmir.bel.tr/").rstrip("/")
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("Adi"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("EtkinlikBaslamaTarihi"))
+        end_dt = _parse_iso_dt(it.get("EtkinlikBitisTarihi"))
+        if start_dt is None and end_dt is not None:
+            start_dt = end_dt - dt.timedelta(hours=4)
+        if start_dt is None:
+            continue
+
+        slug = _clean(it.get("EtkinlikUrl"))
+        ev_url = f"{site_url}/Etkinlikler/{slug}" if slug else f"{site_url}/#izmir-{it.get('Id')}"
+        ticket_raw = _clean(it.get("BiletSatisLinki"))
+        ticket_url = ticket_raw if ticket_raw.startswith(("http://", "https://")) else None
+        p_type, p_text = detect_price_info(
+            _clean(it.get("KisaAciklama")),
+            is_free_flag=it.get("UcretsizMi") if isinstance(it.get("UcretsizMi"), bool) else None,
+            ticket_url=ticket_url,
+            default_municipal_free=True,
+        )
+        tur = _clean(it.get("Tur"))
+        body = f"{f'Kategori: {tur}. ' if tur else ''}{_clean(it.get('KisaAciklama'))}"
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=_clean(it.get("EtkinlikMerkezi")) or city_cfg["name"],
+            price_type=p_type,
+            price_text=p_text,
+            image_url=it.get("Resim") or it.get("KucukAfis"),
+            ticket_url=ticket_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_izmir_acikveri(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://kultursanat.izmir.bel.tr/").rstrip("/")
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("ad"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+
+        short_desc = _clean(it.get("kisaAciklama"))
+        full_html = it.get("aciklama") or ""
+        full_desc = _clean(BeautifulSoup(full_html, "html.parser").get_text(" ")) if full_html else ""
+
+        start_dt = _parse_iso_dt(it.get("sonrakiSeansBaslangic"))
+        end_dt = _parse_iso_dt(it.get("sonrakiSeansBitis"))
+        if start_dt is None:
+            parsed = parse_turkish_date_range(f"{short_desc} {full_desc[:300]}", now_utc=now_utc)
+            if parsed:
+                start_dt, end_dt = parsed
+        if start_dt is None:
+            continue
+
+        loc = city_cfg["name"]
+        loc_m = re.search(r"yer\s*[:\-]\s*([^\r\n|]{3,80})", it.get("kisaAciklama") or "", re.I)
+        if loc_m:
+            loc = _clean(loc_m.group(1))
+
+        cats = [
+            _clean(c.get("ad") if isinstance(c, dict) else str(c))
+            for c in (it.get("kategoriler") or it.get("turler") or [])
+        ]
+        cats = [c for c in cats if c]
+        cat_prefix = f"Kategori: {', '.join(cats[:2])}. " if cats else ""
+        p_type, p_text = detect_price_info(
+            f"{short_desc} {full_desc}",
+            default_municipal_free=True,
+        )
+        ev_id = it.get("id") or title
+        ev_url = f"{site_url}/#izmir-av-{urllib.parse.quote(str(ev_id))}"
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=f"{cat_prefix}{full_desc or short_desc}",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=it.get("gorselUrl"),
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def _parse_ics_dt(raw_key: str, raw_val: str) -> tuple[dt.datetime | None, bool]:
+    val = raw_val.strip()
+    is_date_only = "VALUE=DATE" in raw_key.upper() or (len(val) == 8 and val.isdigit())
+    if is_date_only and len(val) >= 8 and val[:8].isdigit():
+        y, mo, d = int(val[0:4]), int(val[4:6]), int(val[6:8])
+        tr_dt = _safe_tr_dt(y, mo, d, 10, 0)
+        return (tr_dt.astimezone(UTC_TZ) if tr_dt else None), True
+
+    m = re.match(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$", val)
+    if not m:
+        return None, False
+    y, mo, d, hh, mm = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5))
+    is_z = bool(m.group(7))
+    tz = UTC_TZ if is_z else TR_TZ
+    try:
+        return dt.datetime(y, mo, d, hh, mm, tzinfo=tz).astimezone(UTC_TZ), False
+    except ValueError:
+        return None, False
+
+
+def _unescape_ics(val: str) -> str:
+    return (
+        val.replace("\\n", " ")
+        .replace("\\N", " ")
+        .replace("\\,", ",")
+        .replace("\\;", ";")
+        .replace("\\\\", "\\")
+        .strip()
+    )
+
+
+def parse_ics_calendar(
+    ics_text: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """RFC 5545 VCALENDAR/VEVENT (Bursa BB ve benzeri belediye ICS takvimleri)."""
+    # Satır katlamasını aç (RFC 5545: CRLF + space/tab)
+    unfolded = re.sub(r"\r?\n[ \t]", "", ics_text or "")
+    lines = unfolded.splitlines()
+
+    events: list[dict[str, tuple[str, str]]] = []
+    cur: dict[str, tuple[str, str]] | None = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped == "BEGIN:VEVENT":
+            cur = {}
+            continue
+        if stripped == "END:VEVENT":
+            if cur is not None:
+                events.append(cur)
+            cur = None
+            continue
+        if cur is None or ":" not in line:
+            continue
+        key_part, val_part = line.split(":", 1)
+        base_key = key_part.split(";", 1)[0].upper().strip()
+        cur[base_key] = (key_part, val_part)
+
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url") or source_cfg["url"]
+
+    for item in events:
+        summary = _clean(_unescape_ics(item.get("SUMMARY", ("", ""))[1]))
+        if not summary or is_past_tense_or_non_event(summary):
+            continue
+        if "DTSTART" not in item:
+            continue
+        start_dt, start_date_only = _parse_ics_dt(*item["DTSTART"])
+        if start_dt is None:
+            continue
+
+        end_dt: dt.datetime | None = None
+        if "DTEND" in item:
+            parsed_end, end_date_only = _parse_ics_dt(*item["DTEND"])
+            if parsed_end is not None:
+                # RFC 5545 VALUE=DATE DTEND exclusive'dir; 1 dakika geriye çek.
+                if end_date_only and parsed_end > start_dt:
+                    parsed_end = parsed_end - dt.timedelta(minutes=1)
+                elif start_date_only and parsed_end == start_dt:
+                    parsed_end = start_dt + dt.timedelta(hours=10)
+                end_dt = parsed_end
+
+        desc = _clean(_unescape_ics(item.get("DESCRIPTION", ("", ""))[1]))
+        loc = _clean(_unescape_ics(item.get("LOCATION", ("", ""))[1])) or city_cfg["name"]
+        cats = _clean(_unescape_ics(item.get("CATEGORIES", ("", ""))[1]))
+        uid = _clean(item.get("UID", ("", ""))[1])
+
+        ev_url = _clean(item.get("URL", ("", ""))[1])
+        if not ev_url.startswith(("http://", "https://")):
+            url_m = re.search(r"https?://\S+", desc)
+            ev_url = url_m.group(0).rstrip(".,);") if url_m else f"{site_url}#{urllib.parse.quote(uid or summary)}"
+
+        p_type, p_text = detect_price_info(
+            f"{summary} {desc}",
+            default_municipal_free=True,
+        )
+        cat_prefix = f"Kategori: {cats}. " if cats else ""
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=summary,
+            body=f"{cat_prefix}{desc}",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            district_hint=source_cfg.get("district"),
+            price_type=p_type,
+            price_text=p_text,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_konya_nextjs(
+    html_text: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    soup = BeautifulSoup(html_text or "", "html.parser")
+    script = soup.find("script", id="__NEXT_DATA__")
+    if not script or not (script.string or script.get_text()):
+        return []
+    try:
+        data = json.loads(script.string or script.get_text())
+    except json.JSONDecodeError:
+        return []
+
+    pp = data.get("props", {}).get("pageProps", {})
+    raw_events = (pp.get("events") or []) + (pp.get("featuredEvents") or [])
+    seen_ids: set[Any] = set()
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://kultursanatkonya.com/").rstrip("/")
+
+    for it in raw_events:
+        if not isinstance(it, dict):
+            continue
+        eid = it.get("id")
+        if eid in seen_ids:
+            continue
+        seen_ids.add(eid)
+
+        name_field = it.get("name")
+        title = _clean(name_field.get("tr") if isinstance(name_field, dict) else str(name_field or ""))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+
+        start_dt = _parse_iso_dt(it.get("startedAt"))
+        end_dt = _parse_iso_dt(it.get("endedAt"))
+        if start_dt is None:
+            continue
+
+        desc_field = it.get("longDesc") or it.get("shortDesc")
+        raw_desc = desc_field.get("tr") if isinstance(desc_field, dict) else str(desc_field or "")
+        desc_plain = _clean(BeautifulSoup(raw_desc, "html.parser").get_text(" ")) if raw_desc else ""
+
+        venue = _clean(it.get("venueName")) or city_cfg["name"]
+        ticket_raw = _clean(it.get("buyTicketUrl"))
+        ticket_url = ticket_raw if ticket_raw.startswith(("http://", "https://")) else None
+        p_type, p_text = detect_price_info(
+            f"{title} {desc_plain}",
+            price_value=it.get("price"),
+            ticket_url=ticket_url,
+            default_municipal_free=True,
+        )
+        ev_url = f"{site_url}/etkinlik/{eid}" if eid else site_url
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc_plain,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=venue,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=it.get("posterUrl"),
+            ticket_url=ticket_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_samsun_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    base_host = "https://www.samsun.bel.tr"
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        slug = (it.get("slug") or "").lstrip("/")
+        base_url = f"{base_host}/{slug}" if slug else source_cfg.get("site_url", base_host)
+        content_plain = _clean(
+            BeautifulSoup(it.get("content") or "", "html.parser").get_text(" ")
+        )
+        img = it.get("image")
+        if isinstance(img, dict):
+            img = img.get("url") or img.get("path")
+        if isinstance(img, str) and img.startswith("/"):
+            img = f"{base_host}{img}"
+
+        p_type, p_text = detect_price_info(
+            f"{title} {content_plain}",
+            default_municipal_free=True,
+        )
+
+        seans_groups = it.get("seanslar") or []
+        emitted = False
+        for grp in seans_groups:
+            if not isinstance(grp, dict):
+                continue
+            tesis = grp.get("tesis") or {}
+            venue_name = _clean(tesis.get("name") or it.get("location")) or city_cfg["name"]
+            dist_hint = _clean(tesis.get("ilIlce")) or None
+            for idx, seans in enumerate(grp.get("seanslar") or []):
+                if not isinstance(seans, dict) or not seans.get("tarih"):
+                    continue
+                date_str = str(seans["tarih"]).strip()[:10]
+                b_saat = (seans.get("baslangicSaati") or "19:00").strip()[:5]
+                e_saat = (seans.get("bitisSaati") or "").strip()[:5]
+                start_dt = _parse_iso_dt(f"{date_str}T{b_saat}:00")
+                end_dt = _parse_iso_dt(f"{date_str}T{e_saat}:00") if e_saat else None
+                if start_dt is None:
+                    continue
+                ev = _build_event(
+                    source="official_api",
+                    business_key="official_culture",
+                    city_id=source_cfg["city_id"],
+                    city_cfg=city_cfg,
+                    institution=inst,
+                    title=title,
+                    body=content_plain,
+                    start_utc=start_dt,
+                    end_utc=end_dt,
+                    source_url=f"{base_url}#{date_str}-{idx}",
+                    location_name=venue_name,
+                    district_hint=dist_hint,
+                    price_type=p_type,
+                    price_text=p_text,
+                    image_url=img if isinstance(img, str) else None,
+                    now_utc=now_utc,
+                )
+                if ev:
+                    results.append(ev)
+                    emitted = True
+
+        if not emitted and not is_past_tense_or_non_event(title, content_plain):
+            parsed = parse_turkish_date_range(f"{title} {content_plain[:400]}", now_utc=now_utc)
+            if parsed:
+                ev = _build_event(
+                    source="official_api",
+                    business_key="official_culture",
+                    city_id=source_cfg["city_id"],
+                    city_cfg=city_cfg,
+                    institution=inst,
+                    title=title,
+                    body=content_plain,
+                    start_utc=parsed[0],
+                    end_utc=parsed[1],
+                    source_url=base_url,
+                    location_name=_clean(it.get("location")) or city_cfg["name"],
+                    price_type=p_type,
+                    price_text=p_text,
+                    image_url=img if isinstance(img, str) else None,
+                    now_utc=now_utc,
+                )
+                if ev:
+                    results.append(ev)
+    return results
+
+
+def parse_hatay_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    base_host = "https://www.hatay.bel.tr"
+    inst = source_cfg["institution"]
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("name"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("date"))
+        if start_dt is None:
+            continue
+        ev_url = urllib.parse.urljoin(base_host, (it.get("url") or "").strip())
+        img = it.get("image")
+        if isinstance(img, str) and img.startswith("/"):
+            img = urllib.parse.urljoin(base_host, img)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=f"{title} — {inst} etkinliği.",
+            start_utc=start_dt,
+            end_utc=None,
+            source_url=ev_url,
+            location_name=city_cfg["name"],
+            price_type="free",
+            price_text="Ücretsiz / Detay kaynak sitede",
+            image_url=img if isinstance(img, str) else None,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_sanliurfa_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    items = payload.get("events") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    base_host = "https://www.sanliurfa.bel.tr"
+    inst = source_cfg["institution"]
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title") or it.get("name") or it.get("baslik"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("start") or it.get("date") or it.get("baslangic"))
+        end_dt = _parse_iso_dt(it.get("end") or it.get("bitis"))
+        if start_dt is None:
+            parsed = parse_turkish_date_range(str(it.get("date") or title), now_utc=now_utc)
+            if parsed:
+                start_dt, end_dt = parsed
+        if start_dt is None:
+            continue
+        raw_url = (it.get("url") or it.get("link") or "").strip()
+        ev_url = (
+            urllib.parse.urljoin(base_host, raw_url)
+            if raw_url
+            else f"{base_host}/etkinlikler#{urllib.parse.quote(title)}"
+        )
+        desc = _clean(it.get("description") or it.get("aciklama") or "")
+        loc = _clean(it.get("location") or it.get("yer")) or city_cfg["name"]
+        p_type, p_text = detect_price_info(f"{title} {desc}", default_municipal_free=True)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=it.get("image"),
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_wp_json(
+    items: list[dict[str, Any]],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    WordPress REST API (`event_listing`, `etkinlik` CPT veya `posts`) ayrıştırıcısı.
+    Yayın tarihini (`date`) etkinlik tarihi sanmaz — başlık veya gövdeden gerçek
+    gelecek/devam eden etkinlik tarihini çıkarır, geçmiş haber özetlerini reddeder.
+    """
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    require_kw = bool(source_cfg.get("require_event_keyword", False))
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        raw_title = (it.get("title") or {}).get("rendered") if isinstance(it.get("title"), dict) else it.get("title")
+        title = _clean(BeautifulSoup(str(raw_title or ""), "html.parser").get_text(" "))
+        link = (it.get("link") or "").strip()
+        if len(title) < 3 or not link:
+            continue
+
+        raw_content = (it.get("content") or {}).get("rendered") if isinstance(it.get("content"), dict) else ""
+        raw_excerpt = (it.get("excerpt") or {}).get("rendered") if isinstance(it.get("excerpt"), dict) else ""
+        content_plain = _clean(BeautifulSoup(raw_content or raw_excerpt, "html.parser").get_text(" "))
+
+        if is_past_tense_or_non_event(title, content_plain):
+            continue
+        if require_kw and not has_keyword(f"{title} {content_plain[:250]}", CULTURE_EVENT_KEYWORDS):
+            continue
+
+        # Yayın yılı bilgisini bağlam olarak kullan, ama asıl tarihi metinden çıkar.
+        pub_dt = _parse_iso_dt(it.get("date"))
+        parsed = parse_turkish_date_range(
+            f"{title} {content_plain[:700]}",
+            now_utc=now_utc,
+        )
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        # Eğer yazı 45 günden eskiyse ve metinde yıl yoksa eski arşivi gelecek yıl sanma.
+        now = now_utc or dt.datetime.now(UTC_TZ)
+        if pub_dt and pub_dt < now - dt.timedelta(days=45):
+            if not re.search(r"\b202[6-9]\b", f"{title} {content_plain[:700]}"):
+                continue
+
+        # Featured image (_embedded['wp:featuredmedia'])
+        image_url: str | None = None
+        embedded = it.get("_embedded")
+        if isinstance(embedded, dict):
+            media = embedded.get("wp:featuredmedia")
+            if isinstance(media, list) and media and isinstance(media[0], dict):
+                image_url = media[0].get("source_url")
+        if not image_url and raw_content:
+            img_tag = BeautifulSoup(raw_content, "html.parser").find("img", src=True)
+            if img_tag:
+                image_url = img_tag.get("src")
+
+        loc = source_cfg.get("district") or city_cfg["name"]
+        loc_m = re.search(
+            r"(?:yer|mek[aâ]n|konum|adres)\s*[:\-]\s*([^\r\n.;|]{3,75})",
+            content_plain,
+            re.I,
+        )
+        if loc_m:
+            loc = _clean(loc_m.group(1))
+
+        p_type, p_text = detect_price_info(
+            f"{title} {content_plain[:600]}",
+            default_municipal_free=True,
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=content_plain[:800],
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=link,
+            location_name=loc,
+            district_hint=source_cfg.get("district"),
+            price_type=p_type,
+            price_text=p_text,
+            image_url=image_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+# ---------------------------------------------------------------------------
+# DALGA 2 — Ortak SSR Etkinlik Takvimi Kart Ayrıştırıcısı
+# ---------------------------------------------------------------------------
+
+_PAST_CONTAINER_RE = re.compile(
+    r"(?:^|[-_\s])(past|gecmis|expired|archive|arsiv)(?:$|[-_\s])",
+    re.I,
+)
+
+_CARD_NOISE_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"\d{1,2}\s+(?:ocak|oca|şubat|subat|şub|sub|mart|mar|nisan|nis|mayıs|mayis|may|"
+    r"haziran|haz|temmuz|tem|ağustos|agustos|ağu|agu|eylül|eylul|eyl|ekim|eki|"
+    r"kasım|kasim|kas|aralık|aralik|ara)(?:\s+20\d{2})?\b\s*"
+    r"|(?:konser|tiyatro|sergi|atölye|atolye|söyleşi|soylesi|spor|sinema|festival|diğer|diger|çocuk|cocuk|kültür|kultur)\b\s+"
+    r")+",
+    re.I,
+)
+
+
+def _is_inside_past_container(node: Tag) -> bool:
+    cur: Tag | None = node
+    for _ in range(5):
+        if cur is None or not isinstance(cur, Tag):
+            break
+        cls = " ".join(cur.get("class") or [])
+        el_id = str(cur.get("id") or "")
+        aria = str(cur.get("aria-label") or "")
+        if _PAST_CONTAINER_RE.search(cls) or _PAST_CONTAINER_RE.search(el_id):
+            return True
+        if any(k in _tr_lower(aria) for k in ("gerçekleşen", "geçmiş", "sona eren")):
+            return True
+        cur = cur.parent if isinstance(cur.parent, Tag) else None
+    return False
+
+
+def _extract_card_title(card: Tag, anchor: Tag, card_text: str) -> str:
+    for h_tag in card.find_all(["h1", "h2", "h3", "h4", "h5"]):
+        t = _clean(h_tag.get_text(" "))
+        if 4 <= len(t) <= 120 and not re.fullmatch(r"[\d.\-/\s:]+", t):
+            return t
+
+    for el in card.find_all(class_=re.compile(r"title|baslik|name|heading", re.I)):
+        t = _clean(el.get_text(" "))
+        if 4 <= len(t) <= 120 and not re.fullmatch(r"[\d.\-/\s:]+", t):
+            return t
+
+    a_txt = _clean(anchor.get_text(" "))
+    # Link metninde tarih + başlık + saat + yer birleşikse (Datça, Ereğli, Ankara BB vb.)
+    candidate = a_txt if len(a_txt) >= 6 else card_text
+    # "Tarih ...", "🕒 ...", "📍 ...", "Yer ..." sonrasını kes
+    candidate = re.split(r"(?:🕒|📍|\bTarih\b|\bSaat\s*:|\bYer\s*:|\bDetay\b|\bİncele\b)", candidate, maxsplit=1, flags=re.I)[0]
+    candidate = _CARD_NOISE_PREFIX_RE.sub("", candidate).strip(" -–—|:•")
+    # Sondaki tarih/saat kalıntılarını temizle
+    candidate = re.sub(
+        rf"\s+\d{{1,2}}\s+(?:{_MONTH_PATTERN})(?:\s+20\d{{2}})?(?:\s+\d{{1,2}}[:.]\d{{2}}.*)?$",
+        "",
+        candidate,
+        flags=re.I,
+    ).strip(" -–—|:•")
+    return candidate
+
+
+def _extract_card_location(card: Tag, card_text: str, default_loc: str) -> str:
+    for el in card.find_all(class_=re.compile(r"venue|location|place|mekan|yer|salon", re.I)):
+        t = _clean(el.get_text(" "))
+        if 3 <= len(t) <= 90:
+            return t
+
+    pin_m = re.search(r"📍\s*([^\n|•]{3,80})", card_text)
+    if pin_m:
+        return _clean(pin_m.group(1))
+
+    yer_m = re.search(
+        r"\b(?:yer|mek[aâ]n|salon)\s*[:\-]?\s*([A-ZÇĞİÖŞÜ0-9][^\n|•]{2,70})",
+        card_text,
+    )
+    if yer_m:
+        loc = re.split(r"\b(?:Saat|Tarih|Ücretsiz|Detay|İncele)\b", yer_m.group(1), maxsplit=1, flags=re.I)[0]
+        loc = _clean(loc).strip(" -–—:")
+        if len(loc) >= 3:
+            return loc
+
+    return default_loc
+
+
+def _extract_card_image(card: Tag, base_url: str) -> str | None:
+    img = card.find("img")
+    if not img:
+        return None
+    for attr in ("data-src", "data-lazy-src", "src"):
+        val = (img.get(attr) or "").strip()
+        if val and not val.startswith("data:") and "logo" not in val.lower() and "icon" not in val.lower():
+            return urllib.parse.urljoin(base_url, val)
+    return None
+
+
+def _parse_jsonld_from_html(
+    html_text: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    import sync_events as se
+
+    nodes = se._extract_jsonld_events(html_text)
+    if not nodes:
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    base_url = source_cfg["url"]
+
+    for node in nodes:
+        title = _clean(node.get("name"))
+        if not title or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(node.get("startDate"))
+        end_dt = _parse_iso_dt(node.get("endDate"))
+        if start_dt is None:
+            continue
+        raw_url = node.get("url")
+        ev_url = urllib.parse.urljoin(base_url, raw_url) if isinstance(raw_url, str) and raw_url else base_url
+        loc_node = node.get("location")
+        loc_name = ""
+        if isinstance(loc_node, dict):
+            loc_name = _clean(loc_node.get("name"))
+        elif isinstance(loc_node, str):
+            loc_name = _clean(loc_node)
+        desc = _clean(node.get("description"))
+        img = node.get("image")
+        if isinstance(img, list) and img:
+            img = img[0]
+        if isinstance(img, dict):
+            img = img.get("url")
+        offers = node.get("offers")
+        ticket_url = se._extract_offer_url(offers)
+        p_type, p_text = (
+            se._extract_offer_price(offers)
+            if offers
+            else detect_price_info(f"{title} {desc}", default_municipal_free=True)
+        )
+        ev = _build_event(
+            source="official_ssr",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc_name or source_cfg.get("district") or city_cfg["name"],
+            district_hint=source_cfg.get("district"),
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img if isinstance(img, str) else None,
+            ticket_url=ticket_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_ssr_calendar(
+    html_text: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Ortak belediye SSR etkinlik takvimi ayrıştırıcısı.
+    1) JSON-LD Event varsa doğrudan yapısal veriyi alır.
+    2) Tüm aday etkinlik bağlantılarını gezer, en dar kart kapsayıcısına çıkarak
+       başlık + tarih/tarih aralığı + yer + kapak görselini çıkarır.
+    """
+    if not html_text or len(html_text) < 400:
+        return []
+
+    # 3+ MB arşiv sayfalarında (örn. Karşıyaka) güncel etkinlikler üst bölümdedir.
+    bounded_html = html_text[:650_000] if len(html_text) > 650_000 else html_text
+
+    if "ld+json" in bounded_html.lower():
+        jsonld_events = _parse_jsonld_from_html(bounded_html, source_cfg, city_cfg, now_utc=now_utc)
+        if jsonld_events:
+            return jsonld_events
+
+    soup = BeautifulSoup(bounded_html, "html.parser")
+    # Menü / footer / script gürültüsünü temizle
+    for tag in soup.find_all(["script", "style", "noscript", "nav", "footer", "header"]):
+        tag.decompose()
+
+    base_url = source_cfg["url"]
+    base_norm = base_url.rstrip("/").lower()
+    href_includes = [h.lower() for h in (source_cfg.get("href_include") or ["etkinlik"])]
+    inst = source_cfg["institution"]
+    default_loc = source_cfg.get("district") or city_cfg["name"]
+
+    seen_urls: set[str] = set()
+    results: list[SyncedEvent] = []
+
+    for a in soup.find_all("a", href=True, limit=400):
+        raw_href = (a.get("href") or "").strip()
+        if not raw_href or raw_href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            continue
+        lower_href = raw_href.lower()
+        if any(lower_href.endswith(ext) for ext in (".pdf", ".xlsx", ".xls", ".doc", ".docx", ".jpg", ".png", ".zip")):
+            continue
+
+        full_url = urllib.parse.urljoin(base_url, raw_href)
+        if full_url.rstrip("/").lower() == base_norm:
+            continue
+        if full_url in seen_urls:
+            continue
+
+        # Linkin kendi metni veya üst kartı tarih içeriyorsa href_include esnek tutulabilir;
+        # aksi halde href_include zorunlu.
+        href_matches = any(tok in full_url.lower() for tok in href_includes)
+
+        # En dar tek-etkinlik kart kapsayıcısına tırman (farklı etkinlik linklerini birleştirme)
+        card: Tag = a
+        for _ in range(3):
+            parent = card.parent
+            if not isinstance(parent, Tag) or parent.name not in ("div", "article", "li", "section"):
+                break
+            p_links = parent.find_all("a", href=True, limit=6)
+            distinct_hrefs = {
+                urllib.parse.urljoin(base_url, (x.get("href") or "").strip()).rstrip("/").lower()
+                for x in p_links
+                if (x.get("href") or "").strip()
+                and not (x.get("href") or "").strip().startswith(("#", "javascript:"))
+            }
+            if len(distinct_hrefs) > 1:
+                break
+            p_text = _clean(parent.get_text(" "))
+            if len(p_text) > 700:
+                break
+            card = parent
+
+        if _is_inside_past_container(card):
+            continue
+
+        card_text = _clean(card.get_text(" "))
+        if len(card_text) < 12 or len(card_text) > 900:
+            continue
+
+        if not href_matches:
+            # Karşıyaka gibi kökten slug kullanan sayfalarda kart tarih + etkinlik sinyali taşımalı
+            if not has_keyword(card_text, CULTURE_EVENT_KEYWORDS):
+                continue
+
+        if any(flag in _tr_lower(card_text) for flag in ("sona erdi", "gerçekleşti", "gerceklesti")):
+            continue
+
+        parsed = parse_turkish_date_range(card_text, now_utc=now_utc)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        title = _extract_card_title(card, a, card_text)
+        if len(title) < 4 or is_past_tense_or_non_event(title, card_text):
+            continue
+        # Menü veya tarih-sadece başlıkları ele
+        if re.fullmatch(r"[\d.\-/\s:]+", title):
+            continue
+
+        loc = _extract_card_location(card, card_text, default_loc)
+        img_url = _extract_card_image(card, base_url)
+        p_type, p_text = detect_price_info(card_text, default_municipal_free=True)
+
+        ev = _build_event(
+            source="official_ssr",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=card_text,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=full_url,
+            location_name=loc,
+            district_hint=source_cfg.get("district"),
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            seen_urls.add(full_url)
+            results.append(ev)
+
+    return results
+
+
+# ---------------------------------------------------------------------------
+# DALGA 3 — 81 İl GSB Ortak `/duyurular` Adaptörü
+# ---------------------------------------------------------------------------
+
+def parse_gsb_duyurular(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str,
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    81 il Gençlik ve Spor İl Müdürlüğü ortak ASP.NET `/duyurular` şablonu.
+    Bot-challenge kabuklarını (~7KB), dosya indirmelerini (.xlsx/.pdf), idari
+    duyuruları ve geçmiş müsabaka haberlerini eler; yalnızca gelecek/devam eden
+    spor/gençlik etkinliklerini `official_sports` (Spor / Doğa) olarak döndürür.
+    """
+    if not html_text or len(html_text) < 12000:
+        return []
+
+    soup = BeautifulSoup(html_text, "html.parser")
+    inst = f"{city_cfg['name']} Gençlik ve Spor İl Müdürlüğü"
+    seen_urls: set[str] = set()
+    results: list[SyncedEvent] = []
+
+    for a in soup.find_all("a", href=True):
+        raw_href = (a.get("href") or "").strip()
+        low_href = raw_href.lower()
+        if not raw_href or not ("/duyuru/" in low_href or "/haberdetaylari/" in low_href):
+            continue
+        if any(low_href.endswith(ext) for ext in (".pdf", ".xlsx", ".xls", ".doc", ".docx", ".zip")):
+            continue
+
+        full_url = urllib.parse.urljoin(base_url, raw_href)
+        if full_url in seen_urls:
+            continue
+
+        title = _clean(a.get_text(" "))
+        parent_text = _clean(a.parent.get_text(" ")) if isinstance(a.parent, Tag) else title
+        if len(title) < 6:
+            continue
+        if is_past_tense_or_non_event(title, parent_text):
+            continue
+        if not has_keyword(title, SPORTS_EVENT_KEYWORDS):
+            continue
+
+        # Yalnızca açık gelecek veya devam eden tarih taşıyan duyuruları kabul et
+        parsed = parse_turkish_date_range(f"{title} {parent_text[:250]}", now_utc=now_utc)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        ev = _build_event(
+            source="official_gsb",
+            business_key="official_sports",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=f"Spor ve gençlik etkinliği duyurusu. {parent_text[:400]}",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=full_url,
+            location_name=city_cfg["name"],
+            price_type="free",
+            price_text="Ücretsiz (Gençlik ve Spor)",
+            now_utc=now_utc,
+        )
+        if ev:
+            seen_urls.add(full_url)
+            results.append(ev)
+
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Orkestrasyon & Konfigürasyon Yükleyici
+# ---------------------------------------------------------------------------
+
+def load_official_sources_config(
+    config_path: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    path = config_path or (
+        pathlib.Path(__file__).resolve().parent / "config" / "official_sources_tr.json"
+    )
+    if not path.exists():
+        return {"gsb": {"enabled": False}, "sources": []}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _fetch_single_api_source(
+    session: requests.Session,
+    src_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    adapter = src_cfg["adapter"]
+    url = src_cfg["url"]
+
+    if adapter == "izmir_openapi":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_izmir_openapi(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "izmir_acikveri":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_izmir_acikveri(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "ics_calendar":
+        resp = _http_get_soft(session, url)
+        resp.encoding = resp.encoding or "utf-8"
+        return parse_ics_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "konya_nextjs":
+        resp = _http_get_soft(session, url)
+        return parse_konya_nextjs(resp.text, src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "samsun_api":
+        resp = _http_get_soft(session, url)
+        return parse_samsun_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "hatay_api":
+        resp = _http_get_soft(session, url)
+        return parse_hatay_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "sanliurfa_api":
+        now = (now_utc or dt.datetime.now(UTC_TZ)).astimezone(TR_TZ)
+        all_evs: list[SyncedEvent] = []
+        year, month = now.year, now.month
+        for _ in range(3):
+            resp = _http_get_soft(session, url, params={"year": year, "month": month})
+            try:
+                payload = resp.json()
+            except ValueError:
+                payload = {}
+            all_evs.extend(parse_sanliurfa_api(payload, src_cfg, city_cfg, now_utc=now_utc))
+            month += 1
+            if month > 12:
+                month = 1
+                year += 1
+        return all_evs
+
+    if adapter == "wp_json":
+        resp = _http_get_soft(session, url)
+        data = resp.json()
+        return parse_wp_json(data if isinstance(data, list) else [], src_cfg, city_cfg, now_utc=now_utc)
+
+    return []
+
+
+def _worker_session(base_session: requests.Session) -> requests.Session:
+    s = requests.Session()
+    s.headers.update(dict(base_session.headers))
+    return s
+
+
+def fetch_official_api_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    cfg = config or load_official_sources_config()
+    city_sources = [
+        s for s in (cfg.get("sources") or [])
+        if s.get("city_id") == city_id and s.get("adapter") in API_ADAPTERS
+    ]
+    if not city_sources:
+        return []
+
+    def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
+        s = _worker_session(session)
+        try:
+            return _fetch_single_api_source(s, src_cfg, city_cfg, now_utc=now_utc)
+        except Exception:
+            return []
+        finally:
+            s.close()
+
+    results: list[SyncedEvent] = []
+    if len(city_sources) == 1:
+        results.extend(_run(city_sources[0]))
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(city_sources))) as pool:
+            for chunk in pool.map(_run, city_sources):
+                results.extend(chunk)
+    return results
+
+
+def fetch_official_ssr_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    cfg = config or load_official_sources_config()
+    city_sources = [
+        s for s in (cfg.get("sources") or [])
+        if s.get("city_id") == city_id and s.get("adapter") in SSR_ADAPTERS
+    ]
+    if not city_sources:
+        return []
+
+    def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
+        s = _worker_session(session)
+        try:
+            resp = _http_get_soft(s, src_cfg["url"], timeout=(4, 8), retries=1)
+            # Eskişehir gibi ISO-8859-9 sayfaları için apparent_encoding fallback
+            if not resp.encoding or resp.encoding.lower() == "iso-8859-1":
+                resp.encoding = resp.apparent_encoding or "utf-8"
+            return parse_ssr_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc)
+        except Exception:
+            return []
+        finally:
+            s.close()
+
+    results: list[SyncedEvent] = []
+    if len(city_sources) == 1:
+        results.extend(_run(city_sources[0]))
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(city_sources))) as pool:
+            for chunk in pool.map(_run, city_sources):
+                results.extend(chunk)
+    return results
+
+
+def fetch_official_gsb_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    cfg = config or load_official_sources_config()
+    gsb_cfg = cfg.get("gsb") or {}
+    if not gsb_cfg.get("enabled", False):
+        return []
+
+    overrides = gsb_cfg.get("slug_overrides") or {}
+    slug = overrides.get(city_id, city_id)
+    template = gsb_cfg.get("url_template", "https://{slug}.gsb.gov.tr/duyurular")
+    url = template.format(slug=slug)
+    try:
+        resp = _http_get_soft(session, url, timeout=(4, 8), retries=1)
+        return parse_gsb_duyurular(resp.text, city_id, city_cfg, url, now_utc=now_utc)
+    except Exception:
+        return []
