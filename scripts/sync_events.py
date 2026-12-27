@@ -499,7 +499,7 @@ def fetch_enjoyvent(
     *,
     fetch_details: bool = True,
     existing_source_urls: set[str] | None = None,
-    max_pages: int = 3,
+    max_pages: int = 35,
     max_new_details: int = 40,
 ) -> list[SyncedEvent]:
     slug = city_cfg.get("enjoyvent_city_slug") or city_cfg.get("enjoyvent_slug")
@@ -509,6 +509,9 @@ def fetch_enjoyvent(
     events: list[SyncedEvent] = []
     detail_calls = 0
     page = 1
+    now_utc = dt.datetime.now(UTC_TZ)
+    max_window_utc = now_utc + dt.timedelta(days=89)
+
     while page <= max_pages:
         resp = http_get_with_retry(
             session,
@@ -525,12 +528,27 @@ def fetch_enjoyvent(
         if not items:
             break
 
+        page_has_in_window = False
+        page_all_past_window = True
+
         for item in items:
+            # sort=soonest olduğundan 90 günü aşan sayfalarda erken çık.
+            first_start = None
+            raw_sessions = item.get("sessions") or []
+            if raw_sessions and isinstance(raw_sessions[0], dict):
+                first_start = _parse_iso_dt_tr(raw_sessions[0].get("starts_at"))
+            elif item.get("starts_at"):
+                first_start = _parse_iso_dt_tr(item.get("starts_at"))
+            if first_start is None or first_start <= max_window_utc:
+                page_all_past_window = False
+
             # Delta Fetch: etkinliğin senkron penceresindeki tüm seansları zaten
             # Supabase'de varsa detay endpoint'ine tekrar istek atma.
             already_present = False
             if existing_source_urls:
-                preview = parse_enjoyvent_event(item, None, city_id, city_cfg)
+                preview = parse_enjoyvent_event(item, None, city_id, city_cfg, now_utc=now_utc)
+                if preview:
+                    page_has_in_window = True
                 if preview and all(ev.source_url in existing_source_urls for ev in preview):
                     already_present = True
                     events.extend(preview)
@@ -544,7 +562,7 @@ def fetch_enjoyvent(
                 and detail_calls < max_new_details
             ):
                 try:
-                    time.sleep(0.15)
+                    time.sleep(0.12)
                     d_resp = http_get_with_retry(
                         session,
                         f"https://api.enjoyvent.com/public/v1/events/{item['id']}",
@@ -555,14 +573,17 @@ def fetch_enjoyvent(
                     detail_calls += 1
                 except Exception:
                     detail = None
-            events.extend(parse_enjoyvent_event(item, detail, city_id, city_cfg))
+            parsed_item = parse_enjoyvent_event(item, detail, city_id, city_cfg, now_utc=now_utc)
+            if parsed_item:
+                page_has_in_window = True
+            events.extend(parsed_item)
 
         pagination = payload.get("pagination") or {}
         total_pages = int(pagination.get("total_pages") or 1)
-        if page >= total_pages:
+        if page >= total_pages or (page_all_past_window and not page_has_in_window):
             break
         page += 1
-        time.sleep(0.3)
+        time.sleep(0.15)
 
     return events
 
