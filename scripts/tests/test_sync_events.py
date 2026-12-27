@@ -124,6 +124,21 @@ class SyncEventsUnitTests(unittest.TestCase):
         self.assertIsNotNone(all_cities["istanbul"]["etkinlikio_city_id"])
         self.assertEqual(all_cities["istanbul"]["enjoyvent_city_slug"], "istanbul")
 
+    def test_major_events_catalog_loader(self) -> None:
+        all_cities = se.load_all_city_configs()
+        # 2027-03-01 tarihinde 90 günlük pencerede Gelibolu Maratonu (30 Mayıs 2027) yakalanmalı.
+        probe_now = dt.datetime(2027, 3, 15, 6, 0, tzinfo=se.UTC_TZ)
+        canakkale_events = se.fetch_major_events(
+            "canakkale",
+            all_cities["canakkale"],
+            now_utc=probe_now,
+        )
+        self.assertTrue(
+            any("Gelibolu Maratonu" in ev.title for ev in canakkale_events)
+        )
+        self.assertEqual(canakkale_events[0].source, "major_events")
+        self.assertIsNotNone(canakkale_events[0].ticket_url)
+
     def test_sync_city_pois_81_provinces_and_geocode_cache(self) -> None:
         import sync_city_pois as scp  # noqa: E402
 

@@ -3,12 +3,13 @@
 Locale — Türkiye Geneli 81 İl Günlük Etkinlik Senkronizasyon Betiği.
 
 Desteklenen 81 il standart kaynakları (öncelik sırası):
-  1. enjoyvent   — Enjoyvent Public API (JSON, anahtarsız, 81 il)
-  2. etkinlikio  — Etkinlik.io RSS (XML, anahtarsız, 81 il)
+  1. major_events — Türkiye geneli büyük maraton/spor etkinlikleri (major_events_tr.json, 2 ayda bir güncellenir)
+  2. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
+  3. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
 
 Kullanım:
   python scripts/sync_events.py --dry-run --output /tmp/events.json
-  python scripts/sync_events.py --city all-active --sources enjoyvent,etkinlikio
+  python scripts/sync_events.py --city all-active --sources major_events,enjoyvent,etkinlikio
 """
 
 from __future__ import annotations
@@ -42,8 +43,9 @@ USER_AGENT = (
 )
 
 SOURCE_PRIORITY = {
-    "enjoyvent": 1,
-    "etkinlikio": 2,
+    "major_events": 1,
+    "enjoyvent": 2,
+    "etkinlikio": 3,
 }
 
 TR_MONTHS = {
@@ -619,6 +621,83 @@ def fetch_etkinlikio(
     return parse_etkinlikio_rss(resp.text, city_id, city_cfg)
 
 
+def fetch_major_events(
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+    config_path: pathlib.Path | None = None,
+) -> list[SyncedEvent]:
+    """
+    `scripts/config/major_events_tr.json` dosyasındaki Türkiye geneli büyük maraton/spor
+    etkinliklerinden seçili ile ait ve 90 günlük penceredeki kayıtları döndürür.
+    """
+    path = config_path or (
+        pathlib.Path(__file__).resolve().parent / "config" / "major_events_tr.json"
+    )
+    if not path.exists():
+        return []
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    results: list[SyncedEvent] = []
+    for item in raw.get("events") or []:
+        if (item.get("city_id") or "").strip().lower() != city_id:
+            continue
+        start_dt = _parse_iso_dt_tr(item.get("starts_at"))
+        if not start_dt or not is_within_sync_window(start_dt, now_utc=now_utc):
+            continue
+
+        title = clamp_title(item.get("title") or "")
+        if len(title) < 3:
+            continue
+        duration_hours = int(item.get("duration_hours") or 6)
+        expires_dt = start_dt + dt.timedelta(hours=max(1, duration_hours))
+        source_url = (item.get("source_url") or "").strip()
+        if not source_url:
+            continue
+        ticket_url = (item.get("ticket_url") or source_url).strip()
+        source_label = (item.get("source_label") or "Resmî Takvim").strip()
+        location_name = (item.get("location_name") or city_cfg["name"]).strip()
+        lat = item.get("lat")
+        lng = item.get("lng")
+        district = resolve_district(
+            city_cfg,
+            item.get("district"),
+            location_name,
+        )
+        desc_body = clean_whitespace(item.get("description") or f"{title} — {location_name}")
+        results.append(
+            SyncedEvent(
+                source="major_events",
+                business_key="tickets",
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(
+                    desc_body,
+                    source_label,
+                    source_url,
+                ),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=f"{source_url}#{item.get('id') or slugify(title)}",
+                source_label=source_label,
+                price_type=(item.get("price_type") or "paid").strip(),
+                price_text=(item.get("price_text") or "Kayıt bilgisi resmi sitede").strip(),
+                location_name=location_name,
+                location_maps_url=build_maps_url(
+                    location_name,
+                    city_cfg["name"],
+                    lat=lat,
+                    lon=lng,
+                ),
+                image_url=sanitize_image_url(item.get("image_url")),
+                ticket_url=ticket_url,
+            )
+        )
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Kaynaklar Arası Tekilleştirme (Deduplication)
 # ---------------------------------------------------------------------------
@@ -1034,7 +1113,9 @@ def sync_single_city(
 
     for src in requested_sources:
         try:
-            if src == "enjoyvent":
+            if src == "major_events":
+                fetched = fetch_major_events(city_id, city_cfg)
+            elif src == "enjoyvent":
                 fetched = fetch_enjoyvent(
                     session,
                     city_id,
@@ -1087,7 +1168,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--sources",
-        default="enjoyvent,etkinlikio",
+        default="major_events,enjoyvent,etkinlikio",
         help="Virgülle ayrılmış 81 il standart kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")
