@@ -3353,6 +3353,20 @@ def fetch_official_api_events(
                     "scope": "nationwide",
                 }
             )
+
+    # Paket 2 ulusal çok-şehir kaynakları (GSB E-Genç, 6 Spor Federasyonu, Devlet Tiyatroları)
+    import national_adapters as na
+
+    results.extend(
+        na.fetch_all_national_events(
+            session,
+            city_id,
+            city_cfg,
+            config=cfg,
+            now_utc=now_utc,
+            telemetry=telemetry,
+        )
+    )
     return results
 
 

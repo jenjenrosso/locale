@@ -29,6 +29,17 @@
     "enabled": true,
     "url": "https://tuyap.com.tr/fuar-takvimi"
   },
+  "national_paket2": {
+    "enabled": true,
+    "egenc_url": "https://e-genc.gsb.gov.tr/Faaliyet/_FaaliyetTableListe",
+    "badminton_url": "https://www.badminton.org.tr/faaliyet-takvimi",
+    "tyf_url": "https://www.tyf.gov.tr/spor/yuzme/yarismalar.html",
+    "tmtf_url": "https://tmtf.gov.tr/takvim",
+    "okculuk_url": "https://www.okculuk.org.tr/wp-json/wp/v2/yarisma?per_page=15&_fields=id,title,link,date",
+    "oryantiring_url": "https://oryantiring.org.tr/faaliyet-takvimi",
+    "tdf_csv_url": "https://docs.google.com/spreadsheets/d/1bikrMjqNrMdWIq-b1EODt97KY_sqXpOp/gviz/tq?tqx=out:csv",
+    "devtiyatro_sitemap_url": "https://www.devtiyatro.gov.tr/plays-sitemap.xml"
+  },
   "sources": [
     {
       "id": "izmir_bb_openapi",
@@ -2424,6 +2435,16 @@
       "url": "https://ifm.com.tr/",
       "href_include": [
         "/tr/fuarlar/"
+      ]
+    },
+    {
+      "id": "izdso_izmir_ssr",
+      "city_id": "izmir",
+      "institution": "İzmir Devlet Senfoni Orkestrası (İzDSO)",
+      "adapter": "ssr_calendar",
+      "url": "https://izdso.ktb.gov.tr/TR-474607/2026---2027-sanat-sezonu.html",
+      "href_include": [
+        "konseri.html"
       ]
     }
   ]
