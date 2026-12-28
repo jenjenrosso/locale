@@ -15,7 +15,8 @@ abstract final class AppConfig {
 
   static const String googleWebClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',
-    defaultValue: '',
+    defaultValue:
+        '1048587213868-dl7mgbjg07l8p6hd6src9eipm10d7pat.apps.googleusercontent.com',
   );
 
   static const String appStoreUrl = String.fromEnvironment(
