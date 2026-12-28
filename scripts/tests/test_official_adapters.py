@@ -735,6 +735,126 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(len(bu_evs), 1)
         self.assertEqual(bu_evs[0].location_name, "Merinos AKKM")
 
+    def test_tsf_chess_rss_html_and_national_calendar(self) -> None:
+        # 1) Config bütünlüğü
+        cfg = oa.load_official_sources_config()
+        tsf_cfg = cfg.get("tsf") or {}
+        self.assertTrue(tsf_cfg.get("enabled"))
+        self.assertEqual((tsf_cfg.get("slug_overrides") or {}).get("afyonkarahisar"), "afyon")
+
+        # 2) Slash'lı gün aralığı ("2/3 Ocak 2027")
+        slash_r = oa.parse_turkish_date_range(
+            "Ankara İl Birinciliği 2/3 Ocak 2027 tarihlerinde yapılacaktır.",
+            now_utc=self.now_utc,
+        )
+        self.assertIsNotNone(slash_r)
+        assert slash_r is not None
+        self.assertEqual(slash_r[0].astimezone(oa.TR_TZ).date(), dt.date(2027, 1, 2))
+        assert slash_r[1] is not None
+        self.assertEqual(slash_r[1].astimezone(oa.TR_TZ).date(), dt.date(2027, 1, 3))
+
+        # 3) TSF RSS: yaklaşan ücretsiz + katkı paylı turnuva geçer; antrenör kursu ve geçmiş özet elenir
+        rss_xml = """<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>DENİZLİ YAŞ GRUPLARI SATRANÇ TURNUVASI</title>
+            <link>https://denizli.tsf.org.tr/84-satranc/1187-yas-gruplari</link>
+            <pubDate>Fri, 11 Dec 2026 21:44:36 +0300</pubDate>
+            <description><![CDATA[
+              <p><img src="/images/yas2027.jpg" /></p>
+              <p>İlimizde 16-17 Ocak 2027 tarihlerinde Pamukkale Satranç Salonu'nda yapılacaktır.</p>
+            ]]></description>
+          </item>
+          <item>
+            <title>Özel Kulüp Hızlı Satranç Turnuvası</title>
+            <link>https://denizli.tsf.org.tr/84-satranc/1188-kulup</link>
+            <pubDate>Tue, 22 Dec 2026 10:00:00 +0300</pubDate>
+            <description><![CDATA[
+              <p>Turnuva 9/10 Ocak 2027 tarihinde yapılacaktır. Turnuva Yeri : Merkezefendi Gençlik Merkezi. Katkı payı 350 TL olarak belirlenmiştir.</p>
+            ]]></description>
+          </item>
+          <item>
+            <title>2027 Yılı Antrenörlük Kursları Ön Talep Başvuruları Başladı</title>
+            <link>https://denizli.tsf.org.tr/84-satranc/1189-kurs</link>
+            <pubDate>Tue, 22 Dec 2026 13:00:00 +0300</pubDate>
+            <description><![CDATA[<p>Son başvuru 31 Aralık 2026.</p>]]></description>
+          </item>
+          <item>
+            <title>Kış Satranç Turnuvası Coşkuyla Tamamlandı</title>
+            <link>https://denizli.tsf.org.tr/84-satranc/1190-ozet</link>
+            <pubDate>Mon, 21 Dec 2026 13:00:00 +0300</pubDate>
+            <description><![CDATA[<p>30 Aralık 2026 değerlendirmesi.</p>]]></description>
+          </item>
+          <item>
+            <title>2027 Türkiye Küçükler ve Yıldızlar Satranç Şampiyonası Antalya'da Düzenlenecek</title>
+            <link>https://denizli.tsf.org.tr/84-satranc/1191-antalya</link>
+            <pubDate>Mon, 21 Dec 2026 13:00:00 +0300</pubDate>
+            <description><![CDATA[<p>23-30 Ocak 2027 tarihlerinde Antalya'da yapılacaktır.</p>]]></description>
+          </item>
+        </channel></rss>"""
+        rss_evs = oa.parse_tsf_rss(
+            rss_xml,
+            "denizli",
+            self.all_cities["denizli"],
+            "https://denizli.tsf.org.tr/",
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(rss_evs), 2)
+        self.assertEqual(rss_evs[0].source, "official_tsf")
+        self.assertEqual(rss_evs[0].business_key, "official_sports")
+        self.assertEqual(rss_evs[0].price_type, "free")
+        self.assertEqual(rss_evs[0].location_name, "Pamukkale Satranç Salonu")
+        self.assertEqual(rss_evs[0].image_url, "https://denizli.tsf.org.tr/images/yas2027.jpg")
+        self.assertEqual(rss_evs[1].price_type, "paid")
+        self.assertIn("350 TL", rss_evs[1].price_text)
+        self.assertEqual(rss_evs[1].location_name, "Merkezefendi Gençlik Merkezi")
+
+        # 4) HTML SSR fallback (RSS kapalı iller: Çanakkale/Kocaeli/Sinop)
+        html_fallback = """
+        <html><body>
+          <div class="items-leading">
+            <div>
+              <h2>ÇANAKKALE YENİ YIL SATRANÇ TURNUVASI</h2>
+              <p>Turnuva Tarihi: 9-10 Ocak 2027. Turnuva Yeri: Anafartalar Spor Salonu.</p>
+            </div>
+            <div>
+              <h2>DÜNYA HIZLI SATRANÇ CANLI YAYIN LİNKİ</h2>
+              <p>28 Aralık 2026 canlı yayın.</p>
+            </div>
+          </div>
+        </body></html>
+        """ + (" " * 2000)
+        fb_evs = oa.parse_tsf_html_fallback(
+            html_fallback,
+            "canakkale",
+            self.all_cities["canakkale"],
+            "https://canakkale.tsf.org.tr/",
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(fb_evs), 1)
+        self.assertEqual(fb_evs[0].location_name, "Anafartalar Spor Salonu")
+        self.assertEqual(fb_evs[0].business_key, "official_sports")
+        self.assertTrue(fb_evs[0].source_url.startswith("https://canakkale.tsf.org.tr/#tsf-20270109-"))
+
+        # 5) Ulusal takvim şehir eşleştirme ve tatil filtresi
+        takvim_html = """
+        <html><body>
+          <a class="event-row" href="/etkinlik/1089">23 OCA 2026 - 2027 Türkiye Küçükler Satranç Şampiyonası 23–30 Ocak 2027 · Antalya</a>
+          <a class="event-row" href="/etkinlik/1087">26 ARA 2026 Dünya Hızlı Yıldırım Satranç Şampiyonası 26–30 Aralık 2026 · İstanbul</a>
+          <a class="event-row" href="/etkinlik/1094">9 MAR Ramazan Bayramı 9–11 Mart 2027</a>
+        </body></html>
+        """
+        ant_evs = oa.parse_tsf_national_calendar(
+            takvim_html,
+            "antalya",
+            self.all_cities["antalya"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(ant_evs), 1)
+        self.assertEqual(ant_evs[0].title, "2026 - 2027 Türkiye Küçükler Satranç Şampiyonası")
+        self.assertEqual(ant_evs[0].source_url, "https://www.tsf.org.tr/etkinlik/1089")
+        self.assertEqual(ant_evs[0].business_key, "official_sports")
+
 
 if __name__ == "__main__":
     unittest.main()

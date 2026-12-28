@@ -1225,6 +1225,15 @@ def sync_single_city(
                     city_cfg,
                     config=loaded_official_cfg,
                 )
+            elif src == "official_tsf":
+                if loaded_official_cfg is None:
+                    loaded_official_cfg = oa.load_official_sources_config()
+                fetched = oa.fetch_official_tsf_events(
+                    session,
+                    city_id,
+                    city_cfg,
+                    config=loaded_official_cfg,
+                )
             elif src == "enjoyvent":
                 fetched = fetch_enjoyvent(
                     session,
@@ -1278,7 +1287,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--sources",
-        default="major_events,official_api,official_ssr,official_gsb,enjoyvent,etkinlikio",
+        default="major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,etkinlikio",
         help="Virgülle ayrılmış 81 il kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")

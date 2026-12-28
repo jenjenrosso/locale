@@ -9,6 +9,18 @@
       "kahramanmaras": "kmaras"
     }
   },
+  "tsf": {
+    "enabled": true,
+    "rss_template": "https://{slug}.tsf.org.tr/?format=feed&type=rss",
+    "html_template": "https://{slug}.tsf.org.tr/",
+    "national_calendar_url": "https://www.tsf.org.tr/takvim",
+    "slug_overrides": {
+      "afyonkarahisar": "afyon"
+    },
+    "extra_rss_paths": {
+      "izmir": ["/turnuvalar?format=feed&type=rss"]
+    }
+  },
   "sources": [
     {
       "id": "izmir_bb_openapi",

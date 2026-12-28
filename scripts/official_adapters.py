@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 """
-Locale — Türkiye Geneli Resmî Kurum (Büyükşehir, İl/İlçe Belediyesi ve 81 İl GSB)
+Locale — Türkiye Geneli Resmî Kurum (Büyükşehir, İl/İlçe Belediyesi, 81 İl GSB ve 81 İl TSF)
 Modüler Etkinlik Adaptörleri.
 
-Üç dalga halinde tek konfigürasyondan (`scripts/config/official_sources_tr.json`) beslenir:
+Tek konfigürasyondan (`scripts/config/official_sources_tr.json`) beslenir:
   - official_api : Yapısal JSON / ICS / Next.js / WordPress REST kaynakları (Dalga 1)
   - official_ssr : Ortak SSR etkinlik takvimi kart ayrıştırıcısı (Dalga 2)
   - official_gsb : 81 il ortak Gençlik ve Spor İl Müdürlüğü `/duyurular` adaptörü (Dalga 3)
+  - official_tsf : 81 il Türkiye Satranç Federasyonu (TSF) RSS/SSR + ulusal takvim adaptörü (Dalga 4)
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import email.utils
 import html
 import json
 import pathlib
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any
 
 import requests
@@ -510,9 +513,9 @@ def parse_turkish_date_range(
         if s_dt and e_dt and e_dt >= s_dt:
             return s_dt.astimezone(UTC_TZ), e_dt.astimezone(UTC_TZ)
 
-    # 2) Aynı ay içinde gün aralığı: "18-20 Aralık 2026" veya "18 - 20 Ara"
+    # 2) Aynı ay içinde gün aralığı: "18-20 Aralık 2026", "18 - 20 Ara" veya "2/3 Ocak 2027"
     m_same_mo = re.search(
-        rf"\b(\d{{1,2}})\s*[-–—]\s*(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?",
+        rf"\b(\d{{1,2}})\s*[-–—/]\s*(\d{{1,2}})\s*({_MONTH_PATTERN}){_MONTH_SUFFIX}(?:\s+(\d{{4}}))?",
         low,
     )
     if m_same_mo:
@@ -3121,3 +3124,570 @@ def fetch_official_gsb_events(
         return parse_gsb_duyurular(resp.text, city_id, city_cfg, url, now_utc=now_utc)
     except Exception:
         return []
+
+
+# ---------------------------------------------------------------------------
+# DALGA 4 — 81 İl Türkiye Satranç Federasyonu (TSF) Adaptörü
+# ---------------------------------------------------------------------------
+
+TSF_TOURNAMENT_KEYWORDS = (
+    "turnuva",
+    "şampiyona",
+    "sampiyona",
+    "birincili",
+    "şenlik",
+    "senlik",
+    "kupa",
+    "lig",
+    "açık",
+    "acik",
+    "open",
+    "festival",
+    "yarışma",
+    "yarisma",
+    "satranç",
+    "satranc",
+    "yıldırım",
+    "yildirim",
+    "hızlı",
+    "hizli",
+)
+
+TSF_NON_TOURNAMENT_PATTERNS = (
+    "antrenör",
+    "antrenor",
+    "hakem",
+    "vize",
+    "lisans yenileme",
+    "eğitim semineri",
+    "egitim semineri",
+    "gelişim semineri",
+    "gelisim semineri",
+    "kurs",
+    "toplantı",
+    "toplanti",
+    "canlı yayın",
+    "canli yayin",
+    "yarı yıl tatili",
+    "yari yil tatili",
+    "ara tatil",
+    "ramazan bayramı",
+    "ramazan bayrami",
+    "kurban bayramı",
+    "kurban bayrami",
+    "sezon başlangıç",
+    "sezon baslangic",
+    "kayıtları dolmuştur",
+    "kayitlari dolmustur",
+    "ödül töreni",
+    "odul toreni",
+    "final sıralama",
+    "final siralama",
+    "dereceye giren",
+    "tebrik ederiz",
+)
+
+_TSF_PAID_HINTS = (
+    "katkı payı",
+    "katki payi",
+    "katılım ücreti",
+    "katilim ucreti",
+    "kayıt ücreti",
+    "kayit ucreti",
+    "turnuva ücreti",
+    "turnuva ucreti",
+)
+
+_TSF_NATIONAL_HTML_CACHE: dict[str, str | None] = {}
+
+
+def _is_tsf_non_tournament(title: str, body: str = "") -> bool:
+    t_low = _tr_lower(title)
+    combined = f"{t_low} {_tr_lower(body[:260])}"
+    if is_past_tense_or_non_event(title, body):
+        return True
+    if any(p in t_low for p in TSF_NON_TOURNAMENT_PATTERNS):
+        return True
+    if any(p in combined for p in ("kayıtları dolmuştur", "kayitlari dolmustur", "antrenörlük kurs", "hakem kurs", "hakem seminer", "vize yenileme")):
+        return True
+    return False
+
+
+def _extract_tsf_location(body: str, default_loc: str) -> str:
+    if not body:
+        return default_loc
+    explicit = re.search(
+        r"(?:turnuva\s+yeri|yarışma\s+yeri|yarisma\s+yeri|etkinlik\s+yeri|yer|salon)\s*[:\-]\s*([^\r\n]{4,95})",
+        body,
+        re.I,
+    )
+    if explicit:
+        cand = _clean(explicit.group(1))
+        cand = re.split(
+            r"\s+(?:YÖNERGE|Turnuva|Yarışma|Kayıt|Başvuru|Tarih|Saat|İletişim|Tel|http)\b|(?<!\d)(?<!Prof)(?<!Dr)\.\s+",
+            cand,
+            maxsplit=1,
+            flags=re.I,
+        )[0].strip(" .,;:-")
+        if cand.count("(") > cand.count(")"):
+            cand = cand.rsplit("(", 1)[0].strip(" .,;:-")
+        if 3 <= len(cand) <= 85:
+            return cand
+
+    venue_m = re.search(
+        r"((?:(?:[A-ZÇĞİÖŞÜ0-9][A-Za-zÇĞİÖŞÜçğıöşü0-9.\-']*)\s+){1,5}"
+        r"(?:Satranç\s+Salonu|Spor\s+Salonu|Spor\s+Kompleksi|Gençlik\s+Merkezi|Kültür\s+Merkezi|AVM|Alışveriş\s+Merkezi|Spor\s+Kulübü))",
+        body,
+    )
+    if venue_m:
+        cand = _clean(venue_m.group(1)).strip(" .,;:-")
+        # Öncesindeki tarih / turnuva başlığı artıklarını kırp
+        cand = re.sub(
+            r"^.*?(?:tarihlerinde|tarihinde|turnuvası|turnuvasi|şampiyonası|sampiyonasi|doldurarak|ilimizde)\s+",
+            "",
+            cand,
+            flags=re.I,
+        ).strip(" .,;:-")
+        if 4 <= len(cand) <= 85:
+            return cand
+
+    return default_loc
+
+
+_MAJOR_HOST_CITIES = (
+    "antalya",
+    "istanbul",
+    "ankara",
+    "izmir",
+    "bursa",
+    "konya",
+    "adana",
+    "mersin",
+    "gaziantep",
+    "samsun",
+    "trabzon",
+    "eskisehir",
+    "kayseri",
+    "mugla",
+    "denizli",
+    "kocaeli",
+    "sakarya",
+    "tekirdag",
+    "balikesir",
+    "canakkale",
+    "manisa",
+    "aydin",
+    "hatay",
+    "diyarbakir",
+    "sanliurfa",
+    "malatya",
+    "erzurum",
+    "van",
+    "sivas",
+    "çanakkale",
+    "eskişehir",
+    "şanlıurfa",
+    "muğla",
+    "aydın",
+    "tekirdağ",
+    "balıkesir",
+    "diyarbakır",
+    "istanbul",
+)
+
+
+def _is_hosted_in_other_city(title: str, city_cfg: dict[str, Any]) -> bool:
+    """Başka bir ilde yapılan ulusal turnuvanın il portalındaki duyurusunu ayırır."""
+    import sync_events as se
+
+    own_norm = se.normalize_tr_key(city_cfg["name"])
+    t_low = _tr_lower(title)
+    # "Antalya'da düzenlenecek", "İstanbul`da" gibi açık başka şehir bildirimi
+    for m in re.finditer(r"([a-zçğıöşü]+)\s*['’`]\s*(?:da|de|ta|te)\b", t_low):
+        mentioned = se.normalize_tr_key(m.group(1))
+        if mentioned != own_norm and mentioned in {se.normalize_tr_key(c) for c in _MAJOR_HOST_CITIES}:
+            return True
+    # "Türkiye Küçükler ve Yıldızlar Satranç Şampiyonaları" il birinciliği değilse (ulusal takvim zaten Antalya'ya yazar)
+    if (
+        ("türkiye küçükler" in t_low or "turkiye kucukler" in t_low)
+        and "il birincili" not in t_low
+        and own_norm not in se.normalize_tr_key(title)
+        and own_norm != "antalya"
+    ):
+        return True
+    return False
+
+
+def _detect_tsf_price(title: str, body: str) -> tuple[str, str]:
+    low = _tr_lower(f"{title} {body[:700]}")
+    if any(h in low for h in _TSF_PAID_HINTS):
+        m_tl = re.search(r"(\d[\d.]{1,6})\s*(?:tl|₺)", low)
+        if m_tl:
+            return "paid", f"{m_tl.group(1)} TL (Katkı payı)"
+        return "paid", "Katkı payı / Detay TSF'de"
+    p_type, p_text = detect_price_info(f"{title} {body[:700]}", default_municipal_free=True)
+    if p_type == "free":
+        return "free", "Ücretsiz (TSF)"
+    return p_type, p_text
+
+
+def _parse_rfc2822_utc(raw: str | None) -> dt.datetime | None:
+    if not raw:
+        return None
+    try:
+        parsed = email.utils.parsedate_to_datetime(raw.strip())
+    except (TypeError, ValueError):
+        return None
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=TR_TZ)
+    return parsed.astimezone(UTC_TZ)
+
+
+def parse_tsf_rss(
+    xml_bytes: bytes | str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str,
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    81 il TSF Joomla RSS akışı (`https://{il}.tsf.org.tr/?format=feed&type=rss`).
+    Stdlib `xml.etree.ElementTree` kullanır; yaklaşan/devam eden satranç turnuvalarını
+    `official_sports` (Spor / Doğa) kategorisinde döndürür.
+    """
+    if not xml_bytes:
+        return []
+    raw_bytes = xml_bytes.encode("utf-8") if isinstance(xml_bytes, str) else xml_bytes
+    try:
+        root = ET.fromstring(raw_bytes)
+    except ET.ParseError:
+        return []
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    inst = f"TSF {city_cfg['name']} İl Temsilciliği"
+    seen_urls: set[str] = set()
+    results: list[SyncedEvent] = []
+
+    for item in root.findall(".//item"):
+        title = _clean(item.findtext("title"))
+        link = _clean(item.findtext("link"))
+        if len(title) < 5 or not link:
+            continue
+        full_url = urllib.parse.urljoin(base_url, link)
+        if full_url in seen_urls:
+            continue
+
+        desc_html = item.findtext("description") or ""
+        desc_soup = BeautifulSoup(desc_html, "html.parser")
+        body_plain = _clean(desc_soup.get_text(" "))
+
+        if _is_tsf_non_tournament(title, body_plain):
+            continue
+        if _is_hosted_in_other_city(title, city_cfg):
+            continue
+        if not has_keyword(f"{title} {body_plain[:180]}", TSF_TOURNAMENT_KEYWORDS):
+            continue
+
+        pub_dt = _parse_rfc2822_utc(item.findtext("pubDate"))
+        search_text = f"{title} {body_plain[:900]}"
+        parsed = parse_turkish_date_range(search_text, now_utc=now)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        # 60 günden eski sabitlenmiş (sticky) yazılarda açık yıl yoksa atla
+        if pub_dt and pub_dt < now - dt.timedelta(days=60):
+            if not re.search(r"\b202[6-9]\b", search_text):
+                continue
+
+        img_url: str | None = None
+        img_tag = desc_soup.find("img", src=True)
+        if img_tag and isinstance(img_tag.get("src"), str):
+            raw_src = img_tag["src"].strip()
+            if raw_src and not raw_src.startswith("data:"):
+                img_url = urllib.parse.urljoin(base_url, raw_src)
+
+        loc = _extract_tsf_location(body_plain, city_cfg["name"])
+        p_type, p_text = _detect_tsf_price(title, body_plain)
+
+        ev = _build_event(
+            source="official_tsf",
+            business_key="official_sports",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body_plain[:750] or f"{title} — Satranç turnuvası duyurusu.",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=full_url,
+            location_name=loc,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now,
+        )
+        if ev:
+            seen_urls.add(full_url)
+            results.append(ev)
+
+    return results
+
+
+def parse_tsf_html_fallback(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str,
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    RSS'i kapalı olan TSF il siteleri (örn. Çanakkale, Kocaeli, Sinop) için
+    Joomla blog kartlarını (`.items-leading`, `.items-row`) ayrıştıran HTML SSR yedeği.
+    """
+    if not html_text or len(html_text) < 2000:
+        return []
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    soup = BeautifulSoup(html_text[:650000], "html.parser")
+    blocks = soup.select(
+        ".items-leading > div, .items-row .item, .blog-featured .item, .com-content-category-blog__item"
+    )
+    if not blocks:
+        return []
+
+    inst = f"TSF {city_cfg['name']} İl Temsilciliği"
+    seen_urls: set[str] = set()
+    results: list[SyncedEvent] = []
+
+    for block in blocks[:30]:
+        heading = block.find(["h1", "h2", "h3"])
+        if heading is None:
+            continue
+        title = _clean(heading.get_text(" "))
+        if len(title) < 5:
+            continue
+
+        body_plain = _clean(block.get_text(" "))
+        if _is_tsf_non_tournament(title, body_plain):
+            continue
+        if _is_hosted_in_other_city(title, city_cfg):
+            continue
+        if not has_keyword(f"{title} {body_plain[:180]}", TSF_TOURNAMENT_KEYWORDS):
+            continue
+
+        parsed = parse_turkish_date_range(f"{title} {body_plain[:900]}", now_utc=now)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        a_tag = heading.find("a", href=True)
+        if a_tag and (a_tag.get("href") or "").strip():
+            full_url = urllib.parse.urljoin(base_url, a_tag["href"].strip())
+        else:
+            slug_key = re.sub(r"[^a-z0-9]+", "-", _tr_lower(title)).strip("-")[:60]
+            day_key = start_dt.astimezone(TR_TZ).strftime("%Y%m%d")
+            full_url = f"{base_url.rstrip('/')}/#tsf-{day_key}-{slug_key}"
+
+        if full_url in seen_urls:
+            continue
+
+        img_url: str | None = None
+        img_tag = block.find("img", src=True)
+        if img_tag and isinstance(img_tag.get("src"), str):
+            raw_src = img_tag["src"].strip()
+            if raw_src and not raw_src.startswith("data:") and "logo" not in raw_src.lower():
+                img_url = urllib.parse.urljoin(base_url, raw_src)
+
+        loc = _extract_tsf_location(body_plain, city_cfg["name"])
+        p_type, p_text = _detect_tsf_price(title, body_plain)
+
+        ev = _build_event(
+            source="official_tsf",
+            business_key="official_sports",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=body_plain[:750],
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=full_url,
+            location_name=loc,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now,
+        )
+        if ev:
+            seen_urls.add(full_url)
+            results.append(ev)
+
+    return results
+
+
+def parse_tsf_national_calendar(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str = "https://www.tsf.org.tr/takvim",
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    TSF ulusal/uluslararası takvim sayfasını (`https://www.tsf.org.tr/takvim`)
+    ayrıştırır ve yalnızca `· <Şehir>` bilgisi hedef ile eşleşen turnuvaları döndürür.
+    """
+    if not html_text:
+        return []
+    import sync_events as se
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    target_city_norm = se.normalize_tr_key(city_cfg["name"])
+    soup = BeautifulSoup(html_text, "html.parser")
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for row in soup.select("a.event-row"):
+        href = (row.get("href") or "").strip()
+        if not href:
+            continue
+        full_url = urllib.parse.urljoin(base_url, href)
+        if full_url in seen_urls:
+            continue
+
+        row_text = _clean(row.get_text(" "))
+        # Şehir adı olmayan genel takvim satırlarını (bayram/tatil/sezon başlangıcı) atla
+        if "·" not in row_text:
+            continue
+        before_dot, after_dot = row_text.rsplit("·", 1)
+        city_part = _clean(after_dot)
+        if not city_part:
+            continue
+        city_tokens = [se.normalize_tr_key(tok) for tok in re.split(r"[/,\-()]", city_part) if tok.strip()]
+        if target_city_norm not in city_tokens and se.normalize_tr_key(city_part) != target_city_norm:
+            continue
+
+        if _is_tsf_non_tournament(before_dot):
+            continue
+
+        parsed = parse_turkish_date_range(before_dot, now_utc=now)
+        if parsed is None:
+            continue
+        start_dt, end_dt = parsed
+
+        # Başlıktan baştaki kısa tarih rozetini ("23 OCA ") ve sondaki tarih aralığını temizle
+        title = re.sub(
+            rf"^\d{{1,2}}\s+(?:{_MONTH_PATTERN})\s+",
+            "",
+            before_dot,
+            flags=re.I,
+        ).strip()
+        title = re.sub(
+            rf"\s+\d{{1,2}}(?:\s*[-–—/]\s*\d{{1,2}})?\s*(?:{_MONTH_PATTERN})(?:\s+\d{{4}})?(?:\s*[-–—]\s*\d{{1,2}}\s*(?:{_MONTH_PATTERN})(?:\s+\d{{4}})?)?$",
+            "",
+            title,
+            flags=re.I,
+        ).strip(" -–—·")
+        if len(title) < 5 or _is_tsf_non_tournament(title):
+            continue
+
+        ev = _build_event(
+            source="official_tsf",
+            business_key="official_sports",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution="Türkiye Satranç Federasyonu (TSF)",
+            title=title,
+            body=f"Türkiye Satranç Federasyonu ulusal/uluslararası takvim turnuvası ({city_part}).",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=full_url,
+            location_name=city_part,
+            price_type="free",
+            price_text="Detay TSF takviminde",
+            now_utc=now,
+        )
+        if ev:
+            seen_urls.add(full_url)
+            results.append(ev)
+
+    return results
+
+
+def fetch_official_tsf_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """81 il TSF il temsilciliği (RSS + HTML fallback) ve ulusal takvim eşleştiricisi."""
+    cfg = config or load_official_sources_config()
+    tsf_cfg = cfg.get("tsf") or {}
+    if not tsf_cfg.get("enabled", False):
+        return []
+
+    overrides = tsf_cfg.get("slug_overrides") or {}
+    slug = overrides.get(city_id, city_id)
+    rss_url = tsf_cfg.get(
+        "rss_template", "https://{slug}.tsf.org.tr/?format=feed&type=rss"
+    ).format(slug=slug)
+    html_url = tsf_cfg.get("html_template", "https://{slug}.tsf.org.tr/").format(slug=slug)
+    extra_paths = (tsf_cfg.get("extra_rss_paths") or {}).get(city_id) or []
+
+    s = _worker_session(session)
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+    rss_succeeded = False
+
+    try:
+        rss_urls = [rss_url] + [urllib.parse.urljoin(html_url, p) for p in extra_paths]
+        for r_url in rss_urls:
+            try:
+                resp = _http_get_soft(s, r_url, timeout=(4, 8), retries=1)
+                if b"<item>" in resp.content or b"<rss" in resp.content:
+                    rss_succeeded = True
+                    for ev in parse_tsf_rss(resp.content, city_id, city_cfg, html_url, now_utc=now_utc):
+                        if ev.source_url not in seen_urls:
+                            seen_urls.add(ev.source_url)
+                            results.append(ev)
+            except Exception:
+                continue
+
+        if not rss_succeeded:
+            try:
+                resp_html = _http_get_soft(s, html_url, timeout=(4, 8), retries=1)
+                resp_html.encoding = "utf-8"
+                for ev in parse_tsf_html_fallback(resp_html.text, city_id, city_cfg, html_url, now_utc=now_utc):
+                    if ev.source_url not in seen_urls:
+                        seen_urls.add(ev.source_url)
+                        results.append(ev)
+            except Exception:
+                pass
+
+        # Ulusal takvim (süreç boyunca tek kez indirilir)
+        nat_url = tsf_cfg.get("national_calendar_url")
+        if nat_url:
+            if nat_url not in _TSF_NATIONAL_HTML_CACHE:
+                try:
+                    nat_resp = _http_get_soft(s, nat_url, timeout=(4, 10), retries=1)
+                    nat_resp.encoding = "utf-8"
+                    _TSF_NATIONAL_HTML_CACHE[nat_url] = nat_resp.text
+                except Exception:
+                    _TSF_NATIONAL_HTML_CACHE[nat_url] = None
+            nat_html = _TSF_NATIONAL_HTML_CACHE.get(nat_url)
+            if nat_html:
+                for ev in parse_tsf_national_calendar(nat_html, city_id, city_cfg, nat_url, now_utc=now_utc):
+                    if ev.source_url not in seen_urls:
+                        seen_urls.add(ev.source_url)
+                        results.append(ev)
+    finally:
+        s.close()
+
+    return results
