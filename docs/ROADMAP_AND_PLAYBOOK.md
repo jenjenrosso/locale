@@ -132,7 +132,7 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | **Faz D** | Günlük çok kaynaklı etkinlik otomasyonu + şehir harita katmanları + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
 | **Faz F** | **Türkiye Geneli 81 İl Genişlemesi + Saf Etkinlik & Topluluk Platformu** (`006`/`007`/`008` canlıda, 81/81 il aktif, 81/81 CDN OSM paketi, 80 il nöbetçi eczane, `major_events_tr.json` + 2 aylık otomatik kontrol) | ✅ Canlıda |
 | **Faz G** | **13 Kaynaklı 81 İl Etkinlik Ekosistemi** (222 Resmî Kurum · 68 İl + Fuar Merkezleri + 81 İl GSB/TSF/TAF + 8 Doğrudan Bilet Platformu) | ✅ Canlıda |
-| **Faz C** | **Google Sign-In (Android ✅ Canlıda)** (`AppConfig.googleWebClientId` + Supabase Auth provider + Firebase `google-services.json` ile FCM & Crashlytics) · Kalanlar: iOS Apple Sign-In (Faz 2) + GSB E-Genç parser hata ayıklaması | ✅ Android Hazır |
+| **Faz C** | **Google Sign-In (Android ✅ Canlıda)** (`AppConfig.googleWebClientId` + Supabase Auth provider + Firebase `google-services.json` ile FCM & Crashlytics) + **GSB E-Genç 81 İl Ücretsiz Parser ✅ Düzeltildi** · Kalan: iOS Apple Sign-In (Faz 2) | ✅ Android Hazır |
 | **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri + tanıtım videosu), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
 | **Faz 2** | Yayın sonrası: Topluluk büyüme metrikleri, ölçekli harita altlığı (MapTiler/Protomaps), iOS App Store sürümü | 🔮 Sonra |
 

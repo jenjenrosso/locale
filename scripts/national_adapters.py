@@ -813,22 +813,33 @@ def fetch_devtiyatro_events(
 # 8. GSB E-Genç (`e-genc.gsb.gov.tr`) — 81 İl Ücretsiz Faaliyetler
 # ---------------------------------------------------------------------------
 
-def parse_egenc_list_cards(html_fragment: str) -> list[dict[str, str]]:
-    """E-Genç `_FaaliyetTableListe` JSON Result HTML'inden başlık + detay linklerini çıkarır."""
+def parse_egenc_list_cards(html_fragment: str) -> list[dict[str, Any]]:
+    """E-Genç `_FaaliyetTableListe` JSON Result HTML'inden başlık, görsel ve detay linklerini çıkarır."""
     if not html_fragment:
         return []
     soup = BeautifulSoup(html_fragment, "html.parser")
-    cards: list[dict[str, str]] = []
+    cards: list[dict[str, Any]] = []
     seen_hrefs: set[str] = set()
     for a in soup.find_all("a", href=re.compile(r"FaaliyetDetay", re.I)):
         href = (a.get("href") or "").strip()
         if not href or href in seen_hrefs:
             continue
         seen_hrefs.add(href)
-        parent = a.find_parent(["div", "article", "li"]) or a
-        heading = parent.find(["h1", "h2", "h3", "h4", "h5", "strong"])
-        title = oa._clean(heading.get_text(" ")) if heading else oa._clean(a.get_text(" "))
-        cards.append({"href": href, "title": title})
+        parent = a.find_parent(["li", "article", "div"]) or a
+        title_el = (
+            parent.select_one(".offices_list_bottom_title")
+            or parent.find(["h1", "h2", "h3", "h4", "h5", "strong"])
+        )
+        raw_title = oa._clean(title_el.get_text(" ")) if title_el else oa._clean(a.get_text(" "))
+        title = re.sub(r"\s*#+\s*$", "", raw_title).strip()
+        title = re.sub(r"\s+Faaliyet\s+Keşfet$", "", title, flags=re.I).strip()
+        img_el = parent.select_one("img.resim, img")
+        img_src = (img_el.get("src") or "").strip() if img_el else ""
+        if not img_src or "foto-cekiliyor" in img_src.lower():
+            img_url = None
+        else:
+            img_url = urllib.parse.urljoin("https://e-genc.gsb.gov.tr/", img_src)
+        cards.append({"href": href, "title": title, "image": img_url})
     return cards
 
 
@@ -839,29 +850,63 @@ def parse_egenc_detail_html(
     city_id: str,
     city_cfg: dict[str, Any],
     *,
+    image_url: str | None = None,
     now_utc: dt.datetime | None = None,
 ) -> SyncedEvent | None:
     if not html_text:
         return None
     now = now_utc or dt.datetime.now(UTC_TZ)
     soup = BeautifulSoup(html_text, "html.parser")
+    for noise in soup.find_all(["header", "nav", "footer", "script", "style", "noscript"]):
+        noise.decompose()
+
     h1 = soup.find(["h1", "h2", "h3"])
-    title = fallback_title if len(fallback_title) >= 4 else oa._clean(h1.get_text(" ") if h1 else "")
+    title = re.sub(r"\s*#+\s*$", "", fallback_title).strip()
     if len(title) < 4:
+        title = re.sub(r"\s*#+\s*$", "", oa._clean(h1.get_text(" ") if h1 else "")).strip()
+    if len(title) < 4:
+        return None
+    # İç oda rezervasyonu / kurum içi ziyaret gibi genel kullanıcıya hitap etmeyen başlıkları ele
+    if re.fullmatch(
+        r"(?:spor\s+salonu|kütüphane|kutuphane|hali\s+saha|halı\s+saha|derslik|etüt|etut|kitap\s+kafe)\s*\d*",
+        oa._tr_lower(title),
+    ) or re.search(r"ceza\s+infaz|merkez\s+ziyareti", oa._tr_lower(title)):
         return None
 
     text = oa._clean(soup.get_text(" "))
-    dates = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", text)
-    if not dates:
-        return None
-    date_expr = f"{dates[0]} - {dates[1]}" if len(dates) >= 2 else dates[0]
+    # Önce yapısal Başlangıç / Bitiş Tarihi alanlarını ara
+    start_m = re.search(r"Başlangıç\s+Tarihi\s*[:\-]?\s*(\d{2}\.\d{2}\.\d{4})", text, re.I)
+    end_m = re.search(r"Bitiş\s+Tarihi\s*[:\-]?\s*(\d{2}\.\d{2}\.\d{4})", text, re.I)
+    if start_m:
+        date_expr = f"{start_m.group(1)} - {end_m.group(1)}" if end_m else start_m.group(1)
+    else:
+        dates = re.findall(r"\b(\d{2}\.\d{2}\.\d{4})\b", text)
+        if not dates:
+            return None
+        date_expr = f"{dates[0]} - {dates[1]}" if len(dates) >= 2 else dates[0]
+
     parsed_dt = oa.parse_turkish_date_range(date_expr, now_utc=now)
     if parsed_dt is None:
         return None
     start_dt, end_dt = parsed_dt
 
-    loc_m = re.search(r"(?:Gençlik Merkezi|Genç Ofis|Spor Salonu)[^.,\n]{0,50}", text, re.I)
+    # Önce "GSB ... GENÇLİK MERKEZİ / GENÇ OFİS" kalıbını başlık kirliliği olmadan yakala
+    loc_m = re.search(
+        r"GSB\s+[A-ZÇĞİÖŞÜa-zçğıöşü0-9\-']+(?:\s+[A-ZÇĞİÖŞÜa-zçğıöşü0-9\-']+){0,6}\s+"
+        r"(?:GENÇLİK\s+MERKEZİ|GENÇ\s+OFİS[İI]?)",
+        text,
+        re.I,
+    ) or re.search(
+        r"[A-ZÇĞİÖŞÜa-zçğıöşü0-9\-']+(?:\s+[A-ZÇĞİÖŞÜa-zçğıöşü0-9\-']+){0,4}\s+"
+        r"(?:GENÇLİK\s+MERKEZİ|GENÇ\s+OFİS[İI]?)",
+        text,
+        re.I,
+    )
     venue = oa._clean(loc_m.group(0)) if loc_m else f"{city_cfg['name']} Gençlik Merkezi"
+    # Navbar / jenerik çöp koruması
+    if any(bad in oa._tr_lower(venue) for bad in ("faaliyetler", "yeni başvuru", "kampları", "alo gsb", "e-genç")):
+        venue = f"{city_cfg['name']} Gençlik Merkezi"
+
     is_sport = oa.has_keyword(title, oa.SPORTS_EVENT_KEYWORDS)
 
     return oa._build_event(
@@ -878,6 +923,7 @@ def parse_egenc_detail_html(
         location_name=venue,
         price_type="free",
         price_text="Ücretsiz (GSB E-Genç)",
+        image_url=image_url,
         now_utc=now,
     )
 
@@ -891,7 +937,7 @@ def fetch_egenc_events(
     now_utc: dt.datetime | None = None,
 ) -> list[SyncedEvent]:
     global _EGENC_CONSECUTIVE_NET_ERRORS
-    if _EGENC_CONSECUTIVE_NET_ERRORS >= 3:
+    if _EGENC_CONSECUTIVE_NET_ERRORS >= 5:
         return []
     plate = city_cfg.get("plate_code")
     if not plate:
@@ -910,7 +956,7 @@ def fetch_egenc_events(
                 "ilce_id": "",
                 "faaliyet_ad": "",
             },
-            timeout=(5, 10),
+            timeout=(8, 15),
         )
         resp.raise_for_status()
         payload = resp.json()
@@ -927,14 +973,20 @@ def fetch_egenc_events(
         s.close()
         return []
 
-    def _fetch_detail(card: dict[str, str]) -> SyncedEvent | None:
+    def _fetch_detail(card: dict[str, Any]) -> SyncedEvent | None:
         detail_url = urllib.parse.urljoin("https://e-genc.gsb.gov.tr/", card["href"])
         ws = oa._worker_session(session)
         try:
-            dr = oa._http_get_soft(ws, detail_url, timeout=(4, 8), retries=0)
+            dr = oa._http_get_soft(ws, detail_url, timeout=(6, 12), retries=1)
             dr.encoding = "utf-8"
             return parse_egenc_detail_html(
-                dr.text, card["title"], detail_url, city_id, city_cfg, now_utc=now_utc
+                dr.text,
+                card["title"],
+                detail_url,
+                city_id,
+                city_cfg,
+                image_url=card.get("image"),
+                now_utc=now_utc,
             )
         except Exception:
             return None
