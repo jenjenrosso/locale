@@ -300,6 +300,8 @@ API_ADAPTERS = {
     "balikesir_api",
     "serdivan_strapi",
     "ilkadim_api",
+    "baun_api",
+    "agri_etas",
 }
 
 SSR_ADAPTERS = {"ssr_calendar"}
@@ -1617,9 +1619,21 @@ def parse_ssr_calendar(
         start_dt, end_dt = parsed
 
         title = _extract_card_title(card, a, card_text)
-        if len(title) < 4 or is_past_tense_or_non_event(title, card_text):
+        if len(title) < 4 or "{{" in title or "}}" in title or is_past_tense_or_non_event(title, card_text):
             continue
-        if _tr_lower(title) in {"detay", "detaylar", "detaylı bilgi", "incele", "devamı", "devamını oku", "tümü", "tümünü gör"}:
+        if _tr_lower(title) in {
+            "detay",
+            "detaylar",
+            "detaylı bilgi",
+            "incele",
+            "devamı",
+            "devamını oku",
+            "tümü",
+            "tümünü gör",
+            "yaklaşan",
+            "yaklaşan ve devam eden",
+            "devam eden",
+        }:
             continue
         # Menü veya tarih-sadece başlıkları ele
         if re.fullmatch(r"[\d.\-/\s:]+", title):
@@ -1935,6 +1949,14 @@ def _fetch_single_api_source(
     if adapter == "ilkadim_api":
         resp = _http_get_soft(session, url)
         return parse_ilkadim_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "baun_api":
+        resp = _http_get_soft(session, url)
+        return parse_baun_api(resp.json(), src_cfg, city_cfg, now_utc=now_utc)
+
+    if adapter == "agri_etas":
+        resp = _http_get_soft(session, url, timeout=(5, 12))
+        return parse_agri_etas(resp.text, src_cfg, city_cfg, now_utc=now_utc)
 
     return []
 
@@ -3004,6 +3026,212 @@ def parse_ilkadim_api(
     return results
 
 
+def parse_baun_api(
+    payload: dict[str, Any],
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Balıkesir Üniversitesi (BAÜN) form-api etkinlik JSON adaptörü."""
+    items = payload.get("data") if isinstance(payload, dict) else []
+    if not isinstance(items, list):
+        return []
+    results: list[SyncedEvent] = []
+    inst = source_cfg["institution"]
+    site_url = source_cfg.get("site_url", "https://www.balikesir.edu.tr/tr/etkinlikler").rstrip("/")
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("Name") or it.get("name") or it.get("title"))
+        if len(title) < 4 or is_past_tense_or_non_event(title):
+            continue
+        start_dt = _parse_iso_dt(it.get("StartDatetime") or it.get("start_date"))
+        end_dt = _parse_iso_dt(it.get("EndDatetime") or it.get("end_date"))
+        if start_dt is None:
+            continue
+
+        raw_desc = it.get("Description") or ""
+        desc_plain = _clean(BeautifulSoup(str(raw_desc), "html.parser").get_text(" ")) if raw_desc else ""
+        place = _clean(it.get("EventPlace") or it.get("Unit")) or city_cfg["name"]
+        ev_id = it.get("ID") or it.get("id") or urllib.parse.quote(title[:40])
+        ev_url = f"{site_url}#baun-{ev_id}"
+
+        img_raw = _clean(it.get("ImagePath"))
+        img_url = (
+            img_raw
+            if img_raw.startswith(("http://", "https://"))
+            else (urllib.parse.urljoin("https://form-api.balikesir.edu.tr/", img_raw) if img_raw else None)
+        )
+
+        p_type, p_text = detect_price_info(f"{title} {desc_plain[:600]}", default_municipal_free=True)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc_plain[:800] or f"{title} — {place}.",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=place,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            now_utc=now_utc,
+        )
+        if ev:
+            results.append(ev)
+    return results
+
+
+def parse_agri_etas(
+    html_text: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Ağrı İbrahim Çeçen Üniversitesi ETAS gömülü FullCalendar JSON adaptörü."""
+    if not html_text:
+        return []
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    inst = source_cfg["institution"]
+    base_url = source_cfg.get("site_url") or source_cfg["url"]
+    results: list[SyncedEvent] = []
+    seen: set[str] = set()
+
+    for m in re.finditer(r'\{"title"\s*:\s*"[^"]+?".{0,600}?"start"\s*:\s*"20\d{2}-\d{2}-\d{2}[^"]*"[^}]*\}', html_text):
+        raw_obj = m.group(0)
+        # İç içe extendedProps varsa kapanış süslü parantezini dengele
+        if raw_obj.count("{") > raw_obj.count("}"):
+            end_idx = m.end()
+            close_idx = html_text.find("}", end_idx)
+            if close_idx != -1 and close_idx - end_idx < 300:
+                raw_obj = html_text[m.start():close_idx + 1]
+        try:
+            obj = json.loads(raw_obj)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+
+        title = _clean(obj.get("title"))
+        desc = _clean(obj.get("description"))
+        if len(title) < 4 or is_past_tense_or_non_event(title, desc):
+            continue
+
+        start_raw = _clean(obj.get("start"))
+        end_raw = _clean(obj.get("end"))
+        start_dt = _parse_iso_dt(start_raw)
+        if start_dt is None:
+            continue
+        # Saat açıklamadaysa (ör. "Saat: 14:00") uygula
+        tm = re.search(r"saat\s*[:\-]?\s*([01]?\d|2[0-3])[:.]([0-5]\d)", desc, re.I)
+        if tm:
+            start_dt = start_dt.astimezone(TR_TZ).replace(
+                hour=int(tm.group(1)), minute=int(tm.group(2))
+            ).astimezone(UTC_TZ)
+        end_dt = _parse_iso_dt(end_raw)
+        if end_dt and end_dt > start_dt and len(end_raw) == 10:
+            end_dt = end_dt - dt.timedelta(minutes=1)
+
+        raw_u = _clean(obj.get("url"))
+        if raw_u and raw_u not in {"#", "javascript:void(0)"}:
+            ev_url = urllib.parse.urljoin(base_url, raw_u)
+        else:
+            slug = re.sub(r"[^a-z0-9]+", "-", _tr_lower(title)).strip("-")[:45]
+            ev_url = f"{base_url.split('#')[0]}#etas-{start_raw[:10]}-{slug}"
+        if ev_url in seen:
+            continue
+
+        p_type, p_text = detect_price_info(f"{title} {desc}", default_municipal_free=True)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=source_cfg["city_id"],
+            city_cfg=city_cfg,
+            institution=inst,
+            title=title,
+            body=desc[:700] or f"{title} — {inst}.",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=city_cfg["name"],
+            price_type=p_type,
+            price_text=p_text,
+            now_utc=now,
+        )
+        if ev:
+            seen.add(ev_url)
+            results.append(ev)
+    return results
+
+
+def parse_ssr_detail_page(
+    html_text: str,
+    detail_url: str,
+    fallback_title: str,
+    source_cfg: dict[str, Any],
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> SyncedEvent | None:
+    """
+    Liste sayfasında tarih taşımayan üniversite/belediye portalları (KMÜ popup,
+    DPÜ, Muş Alparslan, Niğde OHÜ, Kastamonu vb.) için tek detay sayfasından
+    başlık, tarih aralığı ve mekân çıkarır.
+    """
+    if not html_text or len(html_text) < 200:
+        return None
+    soup = BeautifulSoup(html_text[:300000], "html.parser")
+    for tag in soup.select("script, style, nav, footer, header"):
+        tag.decompose()
+
+    main = soup.find("main") or soup.find("article") or soup.body or soup
+    h1 = main.find(["h1", "h2", "h3"])
+    h_title = _clean(h1.get_text(" ")) if h1 else ""
+    title = h_title if len(h_title) >= 5 and "{{" not in h_title else _clean(fallback_title)
+    if len(title) < 4 or "{{" in title or is_past_tense_or_non_event(title):
+        return None
+
+    page_text = _clean(main.get_text(" "))
+    if is_past_tense_or_non_event(title, page_text[:300]):
+        return None
+
+    parsed = parse_turkish_date_range(f"{title} {page_text[:1500]}", now_utc=now_utc)
+    if parsed is None:
+        return None
+    start_dt, end_dt = parsed
+
+    loc = _extract_card_location(main, page_text[:1200], city_cfg["name"])
+    img_url = _extract_card_image(main, detail_url)
+    default_free = source_cfg.get("default_price_type", "free") != "paid"
+    p_type, p_text = detect_price_info(f"{title} {page_text[:800]}", default_municipal_free=default_free)
+    return _build_event(
+        source="official_ssr",
+        business_key="official_culture",
+        city_id=source_cfg["city_id"],
+        city_cfg=city_cfg,
+        institution=source_cfg["institution"],
+        title=title,
+        body=page_text[:700] or title,
+        start_utc=start_dt,
+        end_utc=end_dt,
+        source_url=detail_url,
+        location_name=loc,
+        district_hint=source_cfg.get("district"),
+        price_type=p_type,
+        price_text=p_text,
+        image_url=img_url,
+        ticket_url=detail_url if p_type == "paid" else None,
+        now_utc=now_utc,
+    )
+
+
 _OFFICIAL_BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -3076,17 +3304,59 @@ def fetch_official_ssr_events(
     def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
         s = _worker_session(session)
         try:
+            verify = bool(src_cfg.get("verify_ssl", True))
             resp = _http_get_soft(
                 s,
                 src_cfg["url"],
-                timeout=(4, 8),
+                timeout=(4, 10),
                 retries=1,
-                verify=bool(src_cfg.get("verify_ssl", True)),
+                verify=verify,
             )
             # Eskişehir gibi ISO-8859-9 sayfaları için apparent_encoding fallback
             if not resp.encoding or resp.encoding.lower() == "iso-8859-1":
                 resp.encoding = resp.apparent_encoding or "utf-8"
-            return parse_ssr_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc)
+            parsed = parse_ssr_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc)
+            if parsed or not src_cfg.get("detail_follow"):
+                return parsed
+
+            # Liste kartlarında tarih yoksa en güncel N detay sayfasını takip et
+            includes = [p.lower() for p in (src_cfg.get("href_include") or [])]
+            limit = int(src_cfg.get("detail_limit") or 6)
+            soup = BeautifulSoup(resp.text[:650000], "html.parser")
+            candidates: list[tuple[str, str]] = []
+            seen_d: set[str] = set()
+            base_norm = src_cfg["url"].rstrip("/").lower()
+            for a in soup.find_all("a", href=True, limit=400):
+                raw_h = (a.get("href") or "").strip()
+                if not raw_h or raw_h.startswith(("#", "javascript:", "mailto:", "tel:")):
+                    continue
+                full_u = urllib.parse.urljoin(src_cfg["url"], raw_h)
+                low_u = full_u.lower()
+                if low_u.rstrip("/") == base_norm or full_u in seen_d:
+                    continue
+                if includes and not any(inc in low_u for inc in includes):
+                    continue
+                if any(low_u.endswith(ext) for ext in (".pdf", ".jpg", ".png", ".zip", ".docx")):
+                    continue
+                seen_d.add(full_u)
+                candidates.append((full_u, _clean(a.get_text(" "))))
+                if len(candidates) >= limit:
+                    break
+
+            detail_events: list[SyncedEvent] = []
+            for d_url, d_title in candidates:
+                try:
+                    d_resp = _http_get_soft(s, d_url, timeout=(4, 7), retries=0, verify=verify)
+                    if not d_resp.encoding or d_resp.encoding.lower() == "iso-8859-1":
+                        d_resp.encoding = d_resp.apparent_encoding or "utf-8"
+                    ev = parse_ssr_detail_page(
+                        d_resp.text, d_url, d_title, src_cfg, city_cfg, now_utc=now_utc
+                    )
+                    if ev:
+                        detail_events.append(ev)
+                except Exception:
+                    continue
+            return detail_events
         except Exception:
             return []
         finally:

@@ -2178,6 +2178,214 @@
         "event",
         "etkinlik"
       ]
+    },
+    {
+      "id": "balikesir_baun_api",
+      "city_id": "balikesir",
+      "institution": "Balıkesir Üniversitesi (BAÜN)",
+      "adapter": "baun_api",
+      "url": "https://form-api.balikesir.edu.tr/api/events?page=1&limit=20&is_past=false&is_user=false&event_type_id=",
+      "site_url": "https://www.balikesir.edu.tr/tr/etkinlikler"
+    },
+    {
+      "id": "agri_etas_api",
+      "city_id": "agri",
+      "institution": "Ağrı İbrahim Çeçen Üniversitesi",
+      "adapter": "agri_etas",
+      "url": "https://etas.agri.edu.tr/?dil=tr-TR",
+      "site_url": "https://etas.agri.edu.tr/?dil=tr-TR"
+    },
+    {
+      "id": "sinop_uni_wp",
+      "city_id": "sinop",
+      "institution": "Sinop Üniversitesi",
+      "adapter": "wp_json",
+      "url": "https://www.sinop.edu.tr/wp-json/wp/v2/etkinlik?per_page=20",
+      "site_url": "https://www.sinop.edu.tr/etkinlikler/"
+    },
+    {
+      "id": "aksaray_uni_ssr",
+      "city_id": "aksaray",
+      "institution": "Aksaray Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.aksaray.edu.tr/Etkinlik-takvimi",
+      "href_include": [
+        "etkinlik",
+        "duyuru"
+      ]
+    },
+    {
+      "id": "ardahan_uni_ssr",
+      "city_id": "ardahan",
+      "institution": "Ardahan Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.ardahan.edu.tr/Home/Etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "artvin_coruh_uni_ssr",
+      "city_id": "artvin",
+      "institution": "Artvin Çoruh Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.artvin.edu.tr/tr/etkinlik/tumu",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "giresun_uni_ssr",
+      "city_id": "giresun",
+      "institution": "Giresun Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.giresun.edu.tr/tr/activities",
+      "href_include": [
+        "activity-detail",
+        "activities"
+      ]
+    },
+    {
+      "id": "hakkari_uni_ssr",
+      "city_id": "hakkari",
+      "institution": "Hakkari Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.hakkari.edu.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "igdir_uni_ssr",
+      "city_id": "igdir",
+      "institution": "Iğdır Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.igdir.edu.tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "karabuk_uni_ssr",
+      "city_id": "karabuk",
+      "institution": "Karabük Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://takvim.karabuk.edu.tr/",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "karaman_kmu_ssr",
+      "city_id": "karaman",
+      "institution": "Karamanoğlu Mehmetbey Üniversitesi (KMÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://etkinlik.kmu.edu.tr/index.aspx",
+      "href_include": [
+        "event_view_popup.aspx",
+        "event_id="
+      ],
+      "detail_follow": true,
+      "detail_limit": 8
+    },
+    {
+      "id": "kastamonu_uni_ssr",
+      "city_id": "kastamonu",
+      "institution": "Kastamonu Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.kastamonu.edu.tr/tr/etkinlikler",
+      "href_include": [
+        "/tr/etkinlikler/"
+      ],
+      "detail_follow": true,
+      "detail_limit": 6
+    },
+    {
+      "id": "kutahya_dpu_ssr",
+      "city_id": "kutahya",
+      "institution": "Kütahya Dumlupınar Üniversitesi (DPÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.dpu.edu.tr/index/etkinlikler",
+      "href_include": [
+        "/index/etkinlik/"
+      ],
+      "detail_follow": true,
+      "detail_limit": 6
+    },
+    {
+      "id": "mus_alparslan_uni_ssr",
+      "city_id": "mus",
+      "institution": "Muş Alparslan Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.alparslan.edu.tr/tr/page/event",
+      "href_include": [
+        "/tr/page/event/"
+      ],
+      "detail_follow": true,
+      "detail_limit": 6
+    },
+    {
+      "id": "nigde_ohu_ssr",
+      "city_id": "nigde",
+      "institution": "Niğde Ömer Halisdemir Üniversitesi (OHÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.ohu.edu.tr/etkinlikler/1",
+      "href_include": [
+        "/etkinlik/"
+      ],
+      "detail_follow": true,
+      "detail_limit": 6
+    },
+    {
+      "id": "siirt_uni_ssr",
+      "city_id": "siirt",
+      "institution": "Siirt Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.siirt.edu.tr/tr/etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "mersin_uni_ssr",
+      "city_id": "mersin",
+      "institution": "Mersin Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.mersin.edu.tr/tr/etkinlikler",
+      "href_include": [
+        "/tr/etkinlikler/"
+      ]
+    },
+    {
+      "id": "afyon_aku_ssr",
+      "city_id": "afyonkarahisar",
+      "institution": "Afyon Kocatepe Üniversitesi (AKÜ)",
+      "adapter": "ssr_calendar",
+      "url": "https://www.aku.edu.tr/etkinlikler/",
+      "href_include": [
+        "eid=",
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "cankiri_karatekin_uni_ssr",
+      "city_id": "cankiri",
+      "institution": "Çankırı Karatekin Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.karatekin.edu.tr/tum-etkinlikler",
+      "href_include": [
+        "etkinlik"
+      ]
+    },
+    {
+      "id": "osmaniye_oku_ssr",
+      "city_id": "osmaniye",
+      "institution": "Osmaniye Korkut Ata Üniversitesi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.osmaniye.edu.tr/tr/etkinlikler",
+      "href_include": [
+        "/tr/etkinlikler/"
+      ]
     }
   ]
 }

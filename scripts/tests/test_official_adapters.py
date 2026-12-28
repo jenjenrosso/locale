@@ -855,6 +855,75 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(ant_evs[0].source_url, "https://www.tsf.org.tr/etkinlik/1089")
         self.assertEqual(ant_evs[0].business_key, "official_sports")
 
+    def test_baun_agri_etas_and_ssr_detail_follow(self) -> None:
+        # 1) BAÜN form-api
+        baun_evs = oa.parse_baun_api(
+            {
+                "data": [
+                    {
+                        "ID": 1972,
+                        "Name": "W.A. Mozart Saraydan Kız Kaçırma",
+                        "Description": "<p>Opera yayını tüm katılımcılara ücretsizdir.</p>",
+                        "StartDatetime": "2027-02-28T17:00:00+03:00",
+                        "EndDatetime": "2027-02-28T19:30:00+03:00",
+                        "EventPlace": "Necatibey Kültür Salonu",
+                    }
+                ]
+            },
+            {
+                "city_id": "balikesir",
+                "institution": "Balıkesir Üniversitesi (BAÜN)",
+                "site_url": "https://www.balikesir.edu.tr/tr/etkinlikler",
+            },
+            self.all_cities["balikesir"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(baun_evs), 1)
+        self.assertEqual(baun_evs[0].location_name, "Necatibey Kültür Salonu")
+        self.assertEqual(baun_evs[0].price_type, "free")
+
+        # 2) Ağrı ETAS gömülü JSON
+        etas_html = (
+            '<html><script>var events = ['
+            '{"title":"II. Espor Festivali","url":"#","description":"Saat: 14:00 - II. Espor Festivali",'
+            '"extendedProps":{"tooltip":"Saat: 14:00"},"start":"2026-12-30","end":"2026-12-31"}'
+            '];</script></html>'
+        )
+        agri_evs = oa.parse_agri_etas(
+            etas_html,
+            {
+                "city_id": "agri",
+                "institution": "Ağrı İbrahim Çeçen Üniversitesi",
+                "url": "https://etas.agri.edu.tr/?dil=tr-TR",
+            },
+            self.all_cities["agri"],
+            now_utc=self.now_utc,
+        )
+        self.assertEqual(len(agri_evs), 1)
+        self.assertEqual(agri_evs[0].title, "II. Espor Festivali")
+        self.assertEqual(agri_evs[0].event_start_at.astimezone(oa.TR_TZ).hour, 14)
+
+        # 3) Detay takip ayrıştırıcısı (KMÜ/DPÜ/OHÜ/Muş/Kastamonu)
+        detail_html = """
+        <html><body><main>
+          <h1>Mekke'nin Fethi ve Kudüs Gecesi</h1>
+          <p>Başlangıç Tarihi: 31.12.2026 19:30 - 20:30</p>
+          <p>Yer: 1071 Malazgirt Kongre ve Kültür Merkezi</p>
+        </main></body></html>
+        """ + (" " * 200)
+        det_ev = oa.parse_ssr_detail_page(
+            detail_html,
+            "https://www.alparslan.edu.tr/tr/page/event/mekkenin-fethi-12",
+            "Mekke'nin Fethi",
+            {"city_id": "mus", "institution": "Muş Alparslan Üniversitesi"},
+            self.all_cities["mus"],
+            now_utc=self.now_utc,
+        )
+        self.assertIsNotNone(det_ev)
+        assert det_ev is not None
+        self.assertEqual(det_ev.city_id, "mus")
+        self.assertEqual(det_ev.event_start_at.astimezone(oa.TR_TZ).date(), dt.date(2026, 12, 31))
+
 
 if __name__ == "__main__":
     unittest.main()
