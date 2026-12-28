@@ -46,6 +46,7 @@ from bs4 import BeautifulSoup
 
 import official_adapters as oa
 import source_health as sh
+import venue_geocoder as vg
 
 TR_TZ = ZoneInfo("Europe/Istanbul")
 UTC_TZ = dt.timezone.utc
@@ -133,6 +134,8 @@ class SyncedEvent:
     location_maps_url: str
     image_url: str | None = None
     ticket_url: str | None = None
+    lat: float | None = None
+    lng: float | None = None
 
     def to_post_payload(self, business_id: str) -> dict[str, Any]:
         now_utc = dt.datetime.now(UTC_TZ)
@@ -150,6 +153,9 @@ class SyncedEvent:
             "source_url": self.source_url,
             "source_name": self.source_label,
         }
+        if self.lat is not None and self.lng is not None:
+            meta["lat"] = round(float(self.lat), 6)
+            meta["lng"] = round(float(self.lng), 6)
         if (expires_utc - start_utc) >= dt.timedelta(hours=24):
             meta["event_end_at"] = expires_utc.isoformat()
         if self.ticket_url:
@@ -2160,7 +2166,7 @@ class SupabaseSyncClient:
             payload = ev.to_post_payload(biz_id)
             patch_body = {
                 "title": payload["title"],
-                "body": payload["body"],
+                "description": payload["description"],
                 "image_url": payload["image_url"],
                 "event_start_at": payload["event_start_at"],
                 "expires_at": payload["expires_at"],
@@ -2440,6 +2446,7 @@ def sync_single_city(
     max_new_details: int,
     official_cfg: dict[str, Any] | None = None,
     official_telemetry: list[dict[str, Any]] | None = None,
+    geocoder: vg.VenueGeocoder | None = None,
 ) -> tuple[dict[str, Any], list[SyncedEvent]]:
     existing_urls: dict[str, str] | None = None
     existing_fps: dict[tuple[str, str], dict[str, Any]] | None = None
@@ -2532,6 +2539,11 @@ def sync_single_city(
             source_stats.append({"source": src, "fetched": 0, "error": str(exc)})
 
     unique_events = deduplicate_events(all_events)
+    if geocoder is not None and unique_events:
+        try:
+            geocoder.enrich_events(unique_events, city_id, city_cfg)
+        except Exception as exc:
+            print(f"[WARN] {city_id} mekan geocoding hatası: {exc}", file=sys.stderr)
     db_result: dict[str, int] | None = None
     if not dry_run and client is not None:
         try:
@@ -2628,6 +2640,12 @@ def main() -> int:
     city_reports: list[dict[str, Any]] = []
     exported_events: list[dict[str, Any]] = []
     official_telemetry: list[dict[str, Any]] = []
+    geocoder = vg.VenueGeocoder(
+        supabase_url=supabase_url,
+        service_role_key=service_key,
+        enable_nominatim=not args.dry_run,
+        max_nominatim_per_city=8,
+    )
 
     for idx, cid in enumerate(target_city_ids):
         city_cfg = all_cities[cid]
@@ -2642,6 +2660,7 @@ def main() -> int:
             max_new_details=args.max_new_details,
             official_cfg=official_cfg,
             official_telemetry=official_telemetry,
+            geocoder=geocoder,
         )
         city_reports.append(report)
         if args.output:
