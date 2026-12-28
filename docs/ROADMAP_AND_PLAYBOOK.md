@@ -116,6 +116,8 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 - **Mağaza Görselleri:** Google Play `1024×500` feature graphic (`assets/store/google_play_banner_crimson_1024x500.png`) ve 1080p Türkçe tanıtım videosu (`locale-tanitim-v2-1080p.mp4`) onaylandı.
 - **Uzun Süreli Sergi Bitiş Tarihi & Ücretsiz Tespiti:** `parse_turkish_date_range` (`2/3 Ocak 2027` dahil) ve `is_event_active_in_window` ile çok günlü sergiler, fuarlar ve turnuvalar bitiş gününe kadar yayında kalır (`meta.event_end_at` + `expires_at`); `Enjoyvent` ve `Etkinlik.io` üzerinde de `"ücretsiz"` / `"halka açık"` tespiti iyileştirildi.
 - **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB/TSF/TAF/Biletinial-Spor/Biletix-SPORT/Mobilet-Spor etkinlikleri filtrelenebilir hale getirildi.
+- **Çalışmalar Arası Tekrarlı İlan Koruması & Kalite Yükseltme (`scripts/sync_events.py`):** Veritabanındaki aktif etkinlikler `(şehir, normalize_başlık, İstanbul_günü)` parmak iziyle kontrol edilir (`Idam`/`İdam` dahil); farklı platformlardan gelen aynı etkinlik ikinci kez eklenmez, daha zengin kart (afiş + kesin fiyat) geldiğinde mevcut ilan yerinde (`PATCH`) güncellenir.
+- **Veri Kaynağı Sağlık İzleme & Otomatik Uyarı (`009_sync_source_health.sql`, `scripts/source_health.py`, `.github/workflows/sync-events.yml`):** Normalde veri üreten tüm ulusal platformlar ve 222 tekil resmî kaynak günlük olarak izlenir; üst üste 2 gün `0` etkinlik, ani yüksek hacim çöküşü (`ort >= 10 -> 0`) veya HTTP/parse hatasında otomatik olarak tekil `source-health-alert` GitHub Issue açılır/güncellenir (e-posta bildirimi dahil) ve kaynak düzeldiğinde otomatik kapanır.
 
 ---
 

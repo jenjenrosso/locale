@@ -45,6 +45,7 @@ import requests
 from bs4 import BeautifulSoup
 
 import official_adapters as oa
+import source_health as sh
 
 TR_TZ = ZoneInfo("Europe/Istanbul")
 UTC_TZ = dt.timezone.utc
@@ -1889,14 +1890,65 @@ def fetch_biletcom(
 # Kaynaklar Arası Tekilleştirme (Deduplication)
 # ---------------------------------------------------------------------------
 
+def _event_fingerprint(title: str, event_start_at: dt.datetime) -> tuple[str, str]:
+    """(alphanumeric_normalized_title, YYYY-MM-DD in Europe/Istanbul) parmak izi."""
+    compact = re.sub(r"[^a-z0-9]+", "", normalize_tr_key(title))
+    tr_day = event_start_at.astimezone(TR_TZ).strftime("%Y-%m-%d")
+    return (compact, tr_day)
+
+
+def _source_rank_from_url(source_url: str | None) -> int:
+    u = (source_url or "").lower()
+    if "biletinial.com" in u:
+        return 8
+    if "enjoyvent.com" in u:
+        return 7
+    if "mobilet.com" in u:
+        return 6
+    if "biletimgo.com" in u:
+        return 5
+    if "bilet.com" in u:
+        return 4
+    if "passo.com.tr" in u:
+        return 3
+    if "biletix.com" in u:
+        return 2
+    if "etkinlik.io" in u:
+        return 1
+    return 9  # resmî / belediye / üniversite / federasyon / fuar
+
+
+def _event_quality_score(
+    image_url: str | None,
+    price_type: str | None,
+    price_text: str | None,
+    source_url: str | None,
+) -> tuple[int, int, int]:
+    """
+    Aynı etkinlik birden fazla kaynaktan geldiğinde en zengin kartı seçmek için
+    kalite skoru: (gerçek_afiş_var_mı, kesin_fiyat_veya_ücretsiz_mi, kaynak_önceliği).
+    """
+    has_img = 1 if (image_url and str(image_url).strip()) else 0
+    has_price = 1 if (
+        price_type == "free"
+        or (price_text and bool(re.search(r"\d", str(price_text))))
+    ) else 0
+    return (has_img, has_price, _source_rank_from_url(source_url))
+
+
 def deduplicate_events(events: list[SyncedEvent]) -> list[SyncedEvent]:
     """
-    Aynı etkinliği farklı kaynaklardan (örn. Enjoyvent + Etkinlik.io) geldiğinde
-    kaynak önceliğine göre tekilleştirir (Resmî > Enjoyvent > Etkinlik.io).
+    Aynı etkinliği farklı kaynaklardan (örn. Biletinial + Biletix + Etkinlik.io)
+    geldiğinde kalite skoruna (afiş > fiyat > kaynak önceliği) göre tekilleştirir.
     """
     ordered = sorted(
         events,
-        key=lambda e: (SOURCE_PRIORITY.get(e.source, 99), e.event_start_at),
+        key=lambda e: (
+            -_event_quality_score(e.image_url, e.price_type, e.price_text, e.source_url)[0],
+            -_event_quality_score(e.image_url, e.price_type, e.price_text, e.source_url)[1],
+            SOURCE_PRIORITY.get(e.source, 99),
+            e.event_start_at,
+        ),
     )
 
     seen_urls: set[str] = set()
@@ -1906,14 +1958,13 @@ def deduplicate_events(events: list[SyncedEvent]) -> list[SyncedEvent]:
     for ev in ordered:
         if ev.source_url in seen_urls:
             continue
-        tr_day = ev.event_start_at.astimezone(TR_TZ).strftime("%Y-%m-%d")
-        norm_title = normalize_tr_key(ev.title)
-        fp = (norm_title, tr_day)
-        if fp in seen_fingerprints:
+        fp = _event_fingerprint(ev.title, ev.event_start_at)
+        if fp[0] and fp in seen_fingerprints:
             continue
 
         seen_urls.add(ev.source_url)
-        seen_fingerprints.add(fp)
+        if fp[0]:
+            seen_fingerprints.add(fp)
         unique.append(ev)
 
     return unique
@@ -1992,9 +2043,18 @@ class SupabaseSyncClient:
         resp.raise_for_status()
         return [row["id"] for row in resp.json() if row.get("id")]
 
-    def fetch_existing_source_urls(self, city_id: str) -> dict[str, str]:
-        """Dönüş: {source_url: post_id} (aktif/yaklaşan etkinlikler için sayfalanmış sorgu)."""
-        mapping: dict[str, str] = {}
+    def fetch_existing_city_events(
+        self, city_id: str
+    ) -> tuple[dict[str, str], dict[tuple[str, str], dict[str, Any]]]:
+        """
+        Dönüş:
+          - url_map: {source_url: post_id}
+          - fp_map : {(norm_title, YYYY-MM-DD): {"id": post_id, "score": (img, price, rank)}}
+        Farklı zamanlarda çalışan kaynaklar (örn. Biletix vs Biletinial) arasında
+        tekrarlı ilan oluşmasını veritabanı düzeyinde engeller.
+        """
+        url_map: dict[str, str] = {}
+        fp_map: dict[tuple[str, str], dict[str, Any]] = {}
         offset = 0
         page_size = 1000
         now_iso = (dt.datetime.now(UTC_TZ) - dt.timedelta(days=2)).isoformat()
@@ -2002,7 +2062,7 @@ class SupabaseSyncClient:
             resp = self.session.get(
                 f"{self.base_url}/rest/v1/posts",
                 params={
-                    "select": "id,meta",
+                    "select": "id,title,image_url,event_start_at,meta",
                     "city_id": f"eq.{city_id}",
                     "type": "eq.event",
                     "expires_at": f"gt.{now_iso}",
@@ -2017,11 +2077,32 @@ class SupabaseSyncClient:
                 meta = row.get("meta") or {}
                 src = meta.get("source_url")
                 if isinstance(src, str) and src:
-                    mapping[src] = row["id"]
+                    url_map[src] = row["id"]
+                raw_start = row.get("event_start_at")
+                raw_title = row.get("title") or ""
+                if raw_start and raw_title:
+                    parsed_dt = _parse_iso_dt_tr(raw_start)
+                    if parsed_dt is not None:
+                        fp = _event_fingerprint(raw_title, parsed_dt)
+                        if fp[0]:
+                            score = _event_quality_score(
+                                row.get("image_url"),
+                                meta.get("price_type"),
+                                meta.get("price_text"),
+                                src if isinstance(src, str) else None,
+                            )
+                            prev_fp = fp_map.get(fp)
+                            if prev_fp is None or score > prev_fp["score"]:
+                                fp_map[fp] = {"id": row["id"], "score": score}
             if len(rows) < page_size:
                 break
             offset += page_size
-        return mapping
+        return url_map, fp_map
+
+    def fetch_existing_source_urls(self, city_id: str) -> dict[str, str]:
+        """Geriye dönük uyumlu yardımcı: {source_url: post_id}."""
+        url_map, _ = self.fetch_existing_city_events(city_id)
+        return url_map
 
     def upsert_events(
         self,
@@ -2030,28 +2111,77 @@ class SupabaseSyncClient:
         events: list[SyncedEvent],
         *,
         existing_urls: dict[str, str] | None = None,
+        existing_fingerprints: dict[tuple[str, str], dict[str, Any]] | None = None,
     ) -> dict[str, int]:
         if not events:
-            return {"inserted": 0, "skipped_existing": 0}
+            return {"inserted": 0, "skipped_existing": 0, "upgraded": 0}
 
-        existing = (
-            dict(existing_urls)
-            if existing_urls is not None
-            else self.fetch_existing_source_urls(city_id)
-        )
-        new_events = [ev for ev in events if ev.source_url not in existing]
-        skipped = len(events) - len(new_events)
-        if not new_events:
-            return {"inserted": 0, "skipped_existing": skipped}
+        if existing_urls is None or existing_fingerprints is None:
+            fetched_urls, fetched_fps = self.fetch_existing_city_events(city_id)
+            existing = dict(existing_urls) if existing_urls is not None else fetched_urls
+            fp_map = dict(existing_fingerprints) if existing_fingerprints is not None else fetched_fps
+        else:
+            existing = dict(existing_urls)
+            fp_map = dict(existing_fingerprints)
+
+        to_insert: list[SyncedEvent] = []
+        to_upgrade: list[tuple[str, SyncedEvent, tuple[int, int, int]]] = []
+        skipped = 0
+
+        for ev in events:
+            if ev.source_url in existing:
+                skipped += 1
+                continue
+            fp = _event_fingerprint(ev.title, ev.event_start_at)
+            ev_score = _event_quality_score(ev.image_url, ev.price_type, ev.price_text, ev.source_url)
+            if fp[0] and fp in fp_map:
+                if ev_score > fp_map[fp]["score"]:
+                    to_upgrade.append((fp_map[fp]["id"], ev, ev_score))
+                    fp_map[fp] = {"id": fp_map[fp]["id"], "score": ev_score}
+                else:
+                    skipped += 1
+                continue
+            to_insert.append(ev)
+            if fp[0]:
+                fp_map[fp] = {"id": "pending", "score": ev_score}
+
+        if not to_insert and not to_upgrade:
+            return {"inserted": 0, "skipped_existing": skipped, "upgraded": 0}
 
         biz_ids: dict[str, str] = {}
-        needed_keys = {ev.business_key for ev in new_events}
+        needed_keys = {ev.business_key for ev in to_insert} | {ev.business_key for _, ev, _ in to_upgrade}
         for key in needed_keys:
             cfg = city_cfg["ghost_businesses"][key]
             biz_ids[key] = self.ensure_ghost_business(city_id, cfg)
 
+        upgraded = 0
+        for post_id, ev, _ in to_upgrade:
+            biz_id = biz_ids[ev.business_key]
+            payload = ev.to_post_payload(biz_id)
+            patch_body = {
+                "title": payload["title"],
+                "body": payload["body"],
+                "image_url": payload["image_url"],
+                "event_start_at": payload["event_start_at"],
+                "expires_at": payload["expires_at"],
+                "meta": payload["meta"],
+            }
+            resp = self.session.patch(
+                f"{self.base_url}/rest/v1/posts",
+                params={"id": f"eq.{post_id}"},
+                headers={"Prefer": "return=minimal"},
+                json=patch_body,
+                timeout=20,
+            )
+            if resp.status_code == 409:
+                skipped += 1
+                continue
+            resp.raise_for_status()
+            existing[ev.source_url] = post_id
+            upgraded += 1
+
         inserted = 0
-        for ev in new_events:
+        for ev in to_insert:
             biz_id = biz_ids[ev.business_key]
             payload = ev.to_post_payload(biz_id)
             resp = self.session.post(
@@ -2067,7 +2197,7 @@ class SupabaseSyncClient:
             existing[ev.source_url] = "inserted"
             inserted += 1
 
-        return {"inserted": inserted, "skipped_existing": skipped}
+        return {"inserted": inserted, "skipped_existing": skipped, "upgraded": upgraded}
 
 
 # ---------------------------------------------------------------------------
@@ -2309,14 +2439,17 @@ def sync_single_city(
     fetch_details: bool,
     max_new_details: int,
     official_cfg: dict[str, Any] | None = None,
+    official_telemetry: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[SyncedEvent]]:
     existing_urls: dict[str, str] | None = None
+    existing_fps: dict[tuple[str, str], dict[str, Any]] | None = None
     if client is not None:
         try:
-            existing_urls = client.fetch_existing_source_urls(city_id)
+            existing_urls, existing_fps = client.fetch_existing_city_events(city_id)
         except Exception as exc:
-            print(f"[WARN] {city_id} mevcut URL sorgusu hatası: {exc}", file=sys.stderr)
+            print(f"[WARN] {city_id} mevcut etkinlik sorgusu hatası: {exc}", file=sys.stderr)
             existing_urls = None
+            existing_fps = None
 
     existing_url_set = set(existing_urls.keys()) if existing_urls else None
     loaded_official_cfg = official_cfg
@@ -2336,6 +2469,7 @@ def sync_single_city(
                     city_id,
                     city_cfg,
                     config=loaded_official_cfg,
+                    telemetry=official_telemetry,
                 )
             elif src == "official_ssr":
                 if loaded_official_cfg is None:
@@ -2345,6 +2479,7 @@ def sync_single_city(
                     city_id,
                     city_cfg,
                     config=loaded_official_cfg,
+                    telemetry=official_telemetry,
                 )
             elif src == "official_gsb":
                 if loaded_official_cfg is None:
@@ -2405,10 +2540,11 @@ def sync_single_city(
                 city_cfg,
                 unique_events,
                 existing_urls=existing_urls,
+                existing_fingerprints=existing_fps,
             )
         except Exception as exc:
             source_stats.append({"source": "supabase_upsert", "fetched": 0, "error": str(exc)})
-            db_result = {"inserted": 0, "skipped_existing": 0}
+            db_result = {"inserted": 0, "skipped_existing": 0, "upgraded": 0}
 
     report = {
         "city_id": city_id,
@@ -2491,6 +2627,7 @@ def main() -> int:
 
     city_reports: list[dict[str, Any]] = []
     exported_events: list[dict[str, Any]] = []
+    official_telemetry: list[dict[str, Any]] = []
 
     for idx, cid in enumerate(target_city_ids):
         city_cfg = all_cities[cid]
@@ -2504,6 +2641,7 @@ def main() -> int:
             fetch_details=not args.no_details,
             max_new_details=args.max_new_details,
             official_cfg=official_cfg,
+            official_telemetry=official_telemetry,
         )
         city_reports.append(report)
         if args.output:
@@ -2537,6 +2675,35 @@ def main() -> int:
         )
 
     write_step_summary(city_reports, args.dry_run)
+
+    # Veri kaynağı sağlık takibi & bozulma alarmı (GitHub Issue + e-posta)
+    if not args.dry_run and supabase_url and service_key:
+        try:
+            health_res = sh.run_health_check_and_alert(
+                supabase_url,
+                service_key,
+                city_reports,
+                official_telemetry,
+                requested_sources,
+                dry_run=args.dry_run,
+            )
+            health_line = (
+                f"\n### Kaynak Sağlık Özeti\n"
+                f"- **Değerlendirilen kaynak:** `{health_res['evaluated']}`\n"
+                f"- **🔴 Bozuk (2+ gün veri yok / hata):** `{health_res['broken']}`\n"
+                f"- **🟡 Ani çöküş uyarısı:** `{health_res['warnings']}`\n"
+                f"- **✅ Düzelen:** `{health_res['recovered']}`\n"
+            )
+            if health_res.get("issue_url"):
+                health_line += f"- **Alarm Issue:** {health_res['issue_url']}\n"
+            print(health_line)
+            summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+            if summary_path:
+                with open(summary_path, "a", encoding="utf-8") as fh:
+                    fh.write(health_line)
+        except Exception as exc:
+            print(f"[WARN] Kaynak sağlık kontrolü hatası: {exc}", file=sys.stderr)
+
     return 0
 
 

@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: sync-events
@@ -50,6 +51,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           CITY="${{ github.event.inputs.city || 'all-active' }}"
           SOURCES="${{ github.event.inputs.sources || 'major_events,official_api,official_ssr,official_gsb,official_tsf,biletinial,enjoyvent,mobilet,biletimgo,biletcom,passo,biletix,etkinlikio' }}"

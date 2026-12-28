@@ -18,6 +18,7 @@ import html
 import json
 import pathlib
 import re
+import threading
 import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any
@@ -3268,6 +3269,7 @@ def fetch_official_api_events(
     *,
     config: dict[str, Any] | None = None,
     now_utc: dt.datetime | None = None,
+    telemetry: list[dict[str, Any]] | None = None,
 ) -> list[SyncedEvent]:
     from concurrent.futures import ThreadPoolExecutor
 
@@ -3276,15 +3278,34 @@ def fetch_official_api_events(
         s for s in (cfg.get("sources") or [])
         if s.get("city_id") == city_id and s.get("adapter") in API_ADAPTERS
     ]
+    lock = threading.Lock()
 
     def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
         s = _worker_session(session)
+        err_msg: str | None = None
+        chunk: list[SyncedEvent] = []
         try:
-            return _fetch_single_api_source(s, src_cfg, city_cfg, now_utc=now_utc)
-        except Exception:
+            chunk = _fetch_single_api_source(s, src_cfg, city_cfg, now_utc=now_utc)
+            return chunk
+        except Exception as exc:
+            err_msg = str(exc)[:300]
             return []
         finally:
             s.close()
+            if telemetry is not None:
+                with lock:
+                    telemetry.append(
+                        {
+                            "source_key": f"official:{src_cfg['id']}",
+                            "source_group": "official_api",
+                            "display_name": src_cfg.get("institution") or src_cfg["id"],
+                            "city_id": city_id,
+                            "source_url": src_cfg.get("api_url") or src_cfg.get("url"),
+                            "fetched": len(chunk),
+                            "error": err_msg,
+                            "scope": "city",
+                        }
+                    )
 
     results: list[SyncedEvent] = []
     if len(city_sources) == 1:
@@ -3295,8 +3316,43 @@ def fetch_official_api_events(
                 results.extend(chunk)
 
     # Ulusal tek geçişli önbellekli kaynaklar (81 il: TAF Yol Koşuları + TÜYAP Fuarları)
-    results.extend(fetch_official_taf_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc))
-    results.extend(fetch_official_tuyap_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc))
+    taf_cfg = cfg.get("taf") or {}
+    if taf_cfg.get("enabled", False):
+        taf_url = taf_cfg.get("url", "https://kosu.taf.org.tr/")
+        taf_events = fetch_official_taf_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc)
+        results.extend(taf_events)
+        if telemetry is not None:
+            telemetry.append(
+                {
+                    "source_key": "official:taf_kosu",
+                    "source_group": "nationwide",
+                    "display_name": "Türkiye Atletizm Federasyonu (TAF Yol Koşuları)",
+                    "city_id": None,
+                    "source_url": taf_url,
+                    "fetched": len(taf_events),
+                    "error": _TAF_HTML_ERRORS.get(taf_url),
+                    "scope": "nationwide",
+                }
+            )
+
+    tuyap_cfg = cfg.get("tuyap") or {}
+    if tuyap_cfg.get("enabled", False):
+        tuyap_url = tuyap_cfg.get("url", "https://tuyap.com.tr/fuar-takvimi")
+        tuyap_events = fetch_official_tuyap_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc)
+        results.extend(tuyap_events)
+        if telemetry is not None:
+            telemetry.append(
+                {
+                    "source_key": "official:tuyap_fairs",
+                    "source_group": "nationwide",
+                    "display_name": "TÜYAP Fuar Takvimi (Tüm Türkiye)",
+                    "city_id": None,
+                    "source_url": tuyap_url,
+                    "fetched": len(tuyap_events),
+                    "error": _TUYAP_HTML_ERRORS.get(tuyap_url),
+                    "scope": "nationwide",
+                }
+            )
     return results
 
 
@@ -3307,6 +3363,7 @@ def fetch_official_ssr_events(
     *,
     config: dict[str, Any] | None = None,
     now_utc: dt.datetime | None = None,
+    telemetry: list[dict[str, Any]] | None = None,
 ) -> list[SyncedEvent]:
     from concurrent.futures import ThreadPoolExecutor
 
@@ -3317,9 +3374,12 @@ def fetch_official_ssr_events(
     ]
     if not city_sources:
         return []
+    lock = threading.Lock()
 
     def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
         s = _worker_session(session)
+        err_msg: str | None = None
+        chunk: list[SyncedEvent] = []
         try:
             verify = bool(src_cfg.get("verify_ssl", True))
             resp = _http_get_soft(
@@ -3334,7 +3394,8 @@ def fetch_official_ssr_events(
                 resp.encoding = resp.apparent_encoding or "utf-8"
             parsed = parse_ssr_calendar(resp.text, src_cfg, city_cfg, now_utc=now_utc)
             if parsed or not src_cfg.get("detail_follow"):
-                return parsed
+                chunk = parsed
+                return chunk
 
             # Liste kartlarında tarih yoksa en güncel N detay sayfasını takip et
             includes = [p.lower() for p in (src_cfg.get("href_include") or [])]
@@ -3373,11 +3434,27 @@ def fetch_official_ssr_events(
                         detail_events.append(ev)
                 except Exception:
                     continue
-            return detail_events
-        except Exception:
+            chunk = detail_events
+            return chunk
+        except Exception as exc:
+            err_msg = str(exc)[:300]
             return []
         finally:
             s.close()
+            if telemetry is not None:
+                with lock:
+                    telemetry.append(
+                        {
+                            "source_key": f"official:{src_cfg['id']}",
+                            "source_group": "official_ssr",
+                            "display_name": src_cfg.get("institution") or src_cfg["id"],
+                            "city_id": city_id,
+                            "source_url": src_cfg.get("url"),
+                            "fetched": len(chunk),
+                            "error": err_msg,
+                            "scope": "city",
+                        }
+                    )
 
     results: list[SyncedEvent] = []
     if len(city_sources) == 1:
@@ -3986,6 +4063,8 @@ def fetch_official_tsf_events(
 
 _TAF_HTML_CACHE: dict[str, str | None] = {}
 _TUYAP_HTML_CACHE: dict[str, str | None] = {}
+_TAF_HTML_ERRORS: dict[str, str | None] = {}
+_TUYAP_HTML_ERRORS: dict[str, str | None] = {}
 
 _TUYAP_REGIONAL_CITIES = (
     ("adana", "Adana"),
@@ -4138,8 +4217,9 @@ def fetch_official_taf_events(
             resp = _http_get_soft(s, url, timeout=(5, 12), retries=1)
             resp.encoding = "utf-8"
             _TAF_HTML_CACHE[url] = resp.text
-        except Exception:
+        except Exception as exc:
             _TAF_HTML_CACHE[url] = None
+            _TAF_HTML_ERRORS[url] = str(exc)[:300]
         finally:
             s.close()
     html_text = _TAF_HTML_CACHE.get(url)
@@ -4278,8 +4358,9 @@ def fetch_official_tuyap_events(
             resp = _http_get_soft(s, url, timeout=(5, 12), retries=1)
             resp.encoding = "utf-8"
             _TUYAP_HTML_CACHE[url] = resp.text
-        except Exception:
+        except Exception as exc:
             _TUYAP_HTML_CACHE[url] = None
+            _TUYAP_HTML_ERRORS[url] = str(exc)[:300]
         finally:
             s.close()
     html_text = _TUYAP_HTML_CACHE.get(url)
