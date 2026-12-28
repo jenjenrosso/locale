@@ -23,7 +23,7 @@ if (hasReleaseKeystore) {
 
 android {
     namespace = "com.jenjenrosso.locale"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(36, flutter.compileSdkVersion)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -34,7 +34,7 @@ android {
     defaultConfig {
         applicationId = "com.jenjenrosso.locale"
         minSdk = maxOf(23, flutter.minSdkVersion)
-        targetSdk = 35
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
