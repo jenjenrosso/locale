@@ -924,6 +924,48 @@ class OfficialAdaptersUnitTests(unittest.TestCase):
         self.assertEqual(det_ev.city_id, "mus")
         self.assertEqual(det_ev.event_start_at.astimezone(oa.TR_TZ).date(), dt.date(2026, 12, 31))
 
+    def test_taf_kosu_and_tuyap_fairs_adapters(self) -> None:
+        # 1) TAF Yol Yarışları (ücretli 21K + ücretsiz halk koşusu -> official_sports)
+        taf_html = """
+        <html><body>
+          <div class="card">
+            <a href="/47-trabzon-yari-maratonu">İncele</a>
+            <div>Açık 47. TRABZON YARI MARATONU <span>calendar_today</span> 21 Mart 2027 <span>location_on</span> TRABZON <span>straighten</span> 21k Kayıt Ücreti ₺750 /kayıt</div>
+          </div>
+          <div class="card">
+            <a href="/47-trabzon-yari-maratonu-halk-kosusu-4k">İncele</a>
+            <div>Açık 47. TRABZON YARI MARATONU HALK KOŞUSU 4k <span>calendar_today</span> 21 Mart 2027 <span>location_on</span> TRABZON <span>straighten</span> 4k Kayıt Ücreti Ücretsiz /kayıt</div>
+          </div>
+        </body></html>
+        """
+        tr_evs = oa.parse_taf_kosu_html(taf_html, "trabzon", self.all_cities["trabzon"], now_utc=self.now_utc)
+        self.assertEqual(len(tr_evs), 2)
+        self.assertEqual(tr_evs[0].business_key, "official_sports")
+        self.assertEqual(tr_evs[0].price_type, "paid")
+        self.assertIn("750 TL", tr_evs[0].price_text)
+        self.assertEqual(tr_evs[1].price_type, "free")
+
+        # 2) TÜYAP Fuarları (Adana + İstanbul Büyükçekmece + İstanbul IFM şehir yönlendirmesi)
+        tuyap_html = """
+        <html><body>
+          <div class="fair">
+            <a href="https://tuyap.com.tr/fuarlar/cukurova-kitap-fuari">ÇUKUROVA KİTAP FUARI 2027</a>
+            <span>Fuarı İncele : ÇUKUROVA KİTAP FUARI 2027 09 – 17 Ocak 2027 Adana Uluslararası Fuar ve Kongre Merkezi</span>
+          </div>
+          <div class="fair">
+            <a href="https://tuyap.com.tr/fuarlar/karavanist-fuari">KARAVANIST 2027</a>
+            <span>Fuarı İncele : KARAVANIST 2027 03 – 07 Şubat 2027 Tüyap Fuar ve Kongre Merkezi</span>
+          </div>
+        </body></html>
+        """
+        adana_fairs = oa.parse_tuyap_fairs_html(tuyap_html, "adana", self.all_cities["adana"], now_utc=self.now_utc)
+        ist_fairs = oa.parse_tuyap_fairs_html(tuyap_html, "istanbul", self.all_cities["istanbul"], now_utc=self.now_utc)
+        self.assertEqual(len(adana_fairs), 1)
+        self.assertEqual(adana_fairs[0].title, "ÇUKUROVA KİTAP FUARI 2027")
+        self.assertEqual(len(ist_fairs), 1)
+        self.assertEqual(ist_fairs[0].title, "KARAVANIST 2027")
+        self.assertEqual(ist_fairs[0].district, "Büyükçekmece")
+
 
 if __name__ == "__main__":
     unittest.main()

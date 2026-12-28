@@ -21,6 +21,14 @@
       "izmir": ["/turnuvalar?format=feed&type=rss"]
     }
   },
+  "taf": {
+    "enabled": true,
+    "url": "https://kosu.taf.org.tr/"
+  },
+  "tuyap": {
+    "enabled": true,
+    "url": "https://tuyap.com.tr/fuar-takvimi"
+  },
   "sources": [
     {
       "id": "izmir_bb_openapi",
@@ -2385,6 +2393,37 @@
       "url": "https://www.osmaniye.edu.tr/tr/etkinlikler",
       "href_include": [
         "/tr/etkinlikler/"
+      ]
+    },
+    {
+      "id": "izfas_izmir_fuar_ssr",
+      "city_id": "izmir",
+      "institution": "İZFAŞ — Fuar İzmir",
+      "adapter": "ssr_calendar",
+      "url": "https://www.izfas.com.tr/",
+      "href_include": [
+        "fuar",
+        "izfas"
+      ]
+    },
+    {
+      "id": "anfas_antalya_fuar_ssr",
+      "city_id": "antalya",
+      "institution": "ANFAŞ — Antalya Fuar Merkezi",
+      "adapter": "ssr_calendar",
+      "url": "https://www.anfas.com.tr/tr/fuarlar",
+      "href_include": [
+        "/tr/fuarlar/"
+      ]
+    },
+    {
+      "id": "ifm_istanbul_fuar_ssr",
+      "city_id": "istanbul",
+      "institution": "İFM — İstanbul Fuar Merkezi",
+      "adapter": "ssr_calendar",
+      "url": "https://ifm.com.tr/",
+      "href_include": [
+        "/tr/fuarlar/"
       ]
     }
   ]

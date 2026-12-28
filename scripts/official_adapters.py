@@ -1580,18 +1580,33 @@ def parse_ssr_calendar(
 
         # En dar tek-etkinlik kart kapsayıcısına tırman (farklı etkinlik linklerini birleştirme)
         card: Tag = a
-        for _ in range(3):
+        for _ in range(4):
             parent = card.parent
-            if not isinstance(parent, Tag) or parent.name not in ("div", "article", "li", "section"):
+            if not isinstance(parent, Tag) or parent.name not in (
+                "div",
+                "article",
+                "li",
+                "section",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6",
+            ):
                 break
-            p_links = parent.find_all("a", href=True, limit=6)
+            p_links = parent.find_all("a", href=True, limit=8)
             distinct_hrefs = {
                 urllib.parse.urljoin(base_url, (x.get("href") or "").strip()).rstrip("/").lower()
                 for x in p_links
                 if (x.get("href") or "").strip()
                 and not (x.get("href") or "").strip().startswith(("#", "javascript:"))
             }
-            if len(distinct_hrefs) > 1:
+            if href_matches:
+                matching_hrefs = {u for u in distinct_hrefs if any(tok in u for tok in href_includes)}
+                if len(matching_hrefs) > 1:
+                    break
+            elif len(distinct_hrefs) > 1:
                 break
             p_text = _clean(parent.get_text(" "))
             if len(p_text) > 700:
@@ -3261,8 +3276,6 @@ def fetch_official_api_events(
         s for s in (cfg.get("sources") or [])
         if s.get("city_id") == city_id and s.get("adapter") in API_ADAPTERS
     ]
-    if not city_sources:
-        return []
 
     def _run(src_cfg: dict[str, Any]) -> list[SyncedEvent]:
         s = _worker_session(session)
@@ -3276,10 +3289,14 @@ def fetch_official_api_events(
     results: list[SyncedEvent] = []
     if len(city_sources) == 1:
         results.extend(_run(city_sources[0]))
-    else:
+    elif len(city_sources) > 1:
         with ThreadPoolExecutor(max_workers=min(5, len(city_sources))) as pool:
             for chunk in pool.map(_run, city_sources):
                 results.extend(chunk)
+
+    # Ulusal tek geçişli önbellekli kaynaklar (81 il: TAF Yol Koşuları + TÜYAP Fuarları)
+    results.extend(fetch_official_taf_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc))
+    results.extend(fetch_official_tuyap_events(session, city_id, city_cfg, config=cfg, now_utc=now_utc))
     return results
 
 
@@ -3961,3 +3978,311 @@ def fetch_official_tsf_events(
         s.close()
 
     return results
+
+
+# ---------------------------------------------------------------------------
+# DALGA 5 — Ulusal Tek Geçişli Kaynaklar (81 İl TAF Yol Koşuları & TÜYAP Fuarları)
+# ---------------------------------------------------------------------------
+
+_TAF_HTML_CACHE: dict[str, str | None] = {}
+_TUYAP_HTML_CACHE: dict[str, str | None] = {}
+
+_TUYAP_REGIONAL_CITIES = (
+    ("adana", "Adana"),
+    ("bursa", "Bursa"),
+    ("konya", "Konya"),
+    ("samsun", "Samsun"),
+    ("eskisehir", "Eskişehir"),
+    ("diyarbakir", "Diyarbakır"),
+    ("izmir", "İzmir"),
+    ("ankara", "Ankara"),
+    ("antalya", "Antalya"),
+    ("kayseri", "Kayseri"),
+    ("gaziantep", "Gaziantep"),
+    ("mersin", "Mersin"),
+    ("trabzon", "Trabzon"),
+    ("kocaeli", "Kocaeli"),
+)
+
+
+def parse_taf_kosu_html(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str = "https://kosu.taf.org.tr/",
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Türkiye Atletizm Federasyonu Yol Yarışları Platformu (`https://kosu.taf.org.tr/`)
+    üzerindeki tüm 81 il maraton/yol koşusu kartlarını ayrıştırır ve `official_sports`
+    (`Spor / Doğa`) olarak döndürür.
+    """
+    if not html_text:
+        return []
+    import sync_events as se
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    target_norm = se.normalize_tr_key(city_cfg["name"])
+    soup = BeautifulSoup(html_text, "html.parser")
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for icon in soup.find_all("span", string=lambda t: isinstance(t, str) and "calendar_today" in t):
+        card = icon
+        for _ in range(5):
+            parent = card.parent
+            if not parent or parent.name in ("body", "html", "[document]"):
+                break
+            if len(parent.find_all("span", string=lambda t: isinstance(t, str) and "calendar_today" in t)) > 1:
+                break
+            if len(parent.get_text(" ", strip=True)) < 520:
+                card = parent
+            else:
+                break
+        a = card.find("a", href=True)
+        if not a:
+            continue
+        raw_href = (a.get("href") or "").strip()
+        if not raw_href or raw_href.startswith(("#", "javascript:")):
+            continue
+        ev_url = urllib.parse.urljoin(base_url, raw_href)
+        if ev_url in seen_urls:
+            continue
+
+        card_text = _clean(card.get_text(" "))
+        if is_past_tense_or_non_event(card_text):
+            continue
+
+        # Konum metni: "location_on TRABZON straighten" veya "location_on MUĞLA - DATÇA straighten"
+        loc_m = re.search(r"location_on\s+(.+?)(?:\s+straighten|\s+Kayıt|\s+İncele|$)", card_text, re.I)
+        loc_text = _clean(loc_m.group(1)) if loc_m else ""
+        if not loc_text:
+            continue
+
+        loc_norm = se.normalize_tr_key(loc_text)
+        if not re.search(rf"(?:^|\s){re.escape(target_norm)}(?:\s|$)", loc_norm):
+            continue
+
+        parsed_dt = parse_turkish_date_range(card_text, now_utc=now)
+        if parsed_dt is None:
+            continue
+        start_dt, end_dt = parsed_dt
+
+        # Başlık: baştaki "Açık " rozetini ve "calendar_today ..." sonrasını temizle
+        before_cal = card_text.split("calendar_today", 1)[0]
+        title = re.sub(r"^(?:Açık|Yaklaşan|Yeni|Kapalı)\s+", "", before_cal, flags=re.I).strip()
+        if len(title) < 4:
+            continue
+
+        # Mesafe & fiyat
+        dist_m = re.search(r"straighten\s+([^\s]+(?:\s+Saat)?)", card_text, re.I)
+        dist_txt = _clean(dist_m.group(1)) if dist_m else ""
+
+        p_type = "paid"
+        p_text = "Kayıt bilgisi TAF'ta"
+        if re.search(r"kayıt\s+ücreti\s+ücretsiz|ücretsiz", card_text, re.I):
+            p_type = "free"
+            p_text = "Ücretsiz (TAF)"
+        else:
+            pm = re.search(r"₺\s*([\d.]+(?:,\d+)?)", card_text)
+            if pm:
+                p_text = f"{pm.group(1)} TL (Kayıt)"
+
+        img_url = _extract_card_image(card, base_url)
+        body = (
+            f"Türkiye Atletizm Federasyonu yol koşusu"
+            f"{f' · Parkur: {dist_txt}' if dist_txt else ''}. Konum: {loc_text}."
+        )
+        ev = _build_event(
+            source="official_api",
+            business_key="official_sports",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution="Türkiye Atletizm Federasyonu (TAF)",
+            title=title,
+            body=body,
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=loc_text,
+            price_type=p_type,
+            price_text=p_text,
+            image_url=img_url,
+            ticket_url=ev_url if p_type == "paid" else None,
+            now_utc=now,
+        )
+        if ev:
+            seen_urls.add(ev_url)
+            results.append(ev)
+
+    return results
+
+
+def fetch_official_taf_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    cfg = config or load_official_sources_config()
+    taf_cfg = cfg.get("taf") or {}
+    if not taf_cfg.get("enabled", False):
+        return []
+    url = taf_cfg.get("url", "https://kosu.taf.org.tr/")
+    if url not in _TAF_HTML_CACHE:
+        s = _worker_session(session)
+        try:
+            resp = _http_get_soft(s, url, timeout=(5, 12), retries=1)
+            resp.encoding = "utf-8"
+            _TAF_HTML_CACHE[url] = resp.text
+        except Exception:
+            _TAF_HTML_CACHE[url] = None
+        finally:
+            s.close()
+    html_text = _TAF_HTML_CACHE.get(url)
+    if not html_text:
+        return []
+    return parse_taf_kosu_html(html_text, city_id, city_cfg, url, now_utc=now_utc)
+
+
+def parse_tuyap_fairs_html(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str = "https://tuyap.com.tr/fuar-takvimi",
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    TÜYAP Fuar Takvimi (`https://tuyap.com.tr/fuar-takvimi`) üzerindeki tüm
+    Türkiye fuarlarını ayrıştırır ve mekan/şehir eşleştirmesiyle hedef ile aktarır.
+    """
+    if not html_text:
+        return []
+    import sync_events as se
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    soup = BeautifulSoup(html_text, "html.parser")
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for a in soup.find_all("a", href=re.compile(r"/fuarlar/")):
+        raw_href = (a.get("href") or "").strip()
+        if not raw_href:
+            continue
+        ev_url = urllib.parse.urljoin(base_url, raw_href)
+        if ev_url in seen_urls:
+            continue
+
+        card = a
+        for _ in range(4):
+            parent = card.parent
+            if not parent or parent.name in ("body", "html", "[document]"):
+                break
+            distinct_hrefs = {
+                (x.get("href") or "").strip()
+                for x in parent.find_all("a", href=re.compile(r"/fuarlar/"))
+                if (x.get("href") or "").strip()
+            }
+            if len(distinct_hrefs) > 1:
+                break
+            if len(parent.get_text(" ", strip=True)) < 550:
+                card = parent
+            else:
+                break
+        card_text = _clean(card.get_text(" "))
+        parsed_dt = parse_turkish_date_range(card_text, now_utc=now)
+        if parsed_dt is None:
+            continue
+        start_dt, end_dt = parsed_dt
+
+        # Şehir tespiti: bölgesel şehirler önce, aksi halde Tüyap Fuar ve Kongre Merkezi / IFM -> İstanbul
+        norm_card = se.normalize_tr_key(card_text)
+        detected_city_id: str | None = None
+        for reg_cid, reg_name in _TUYAP_REGIONAL_CITIES:
+            reg_norm = se.normalize_tr_key(reg_name)
+            if re.search(rf"(?:^|\s){re.escape(reg_norm)}(?:\s|$)", norm_card):
+                detected_city_id = reg_cid
+                break
+        if detected_city_id is None:
+            if any(k in norm_card for k in ("istanbul", "ifm", "tuyap fuar ve kongre merkezi", "lutfi kirdar")):
+                detected_city_id = "istanbul"
+
+        if detected_city_id != city_id:
+            continue
+
+        # Başlık temizliği ("Fuarı İncele : ..." tekrarını kırp)
+        raw_title = re.split(r"\s+Fuarı\s+İncele\s*:|\s+Web\s+Sitesi\s*:", card_text, maxsplit=1, flags=re.I)[0]
+        title = re.sub(r"^Diğer\s+Organizatör\s+Fuarları\s+", "", raw_title, flags=re.I).strip()
+        if len(title) < 4:
+            title = _clean(a.get_text(" "))
+        if len(title) < 4:
+            continue
+
+        # Mekan çıkarımı: tarih sonrası metin (başlıktaki "2027" yerine son yıl eşleşmesi)
+        venue_m = re.search(r".*202[6-9]\s+(.{4,90})$", card_text)
+        venue = _clean(venue_m.group(1)) if venue_m else f"TÜYAP {city_cfg['name']}"
+        district_hint = None
+        if city_id == "istanbul":
+            if "ifm" in norm_card:
+                district_hint = "Bakırköy"
+            elif "tuyap fuar ve kongre merkezi" in norm_card:
+                district_hint = "Büyükçekmece"
+
+        img_url = _extract_card_image(card, base_url)
+        ev = _build_event(
+            source="official_api",
+            business_key="official_culture",
+            city_id=city_id,
+            city_cfg=city_cfg,
+            institution="TÜYAP Fuar ve Kongre Merkezi",
+            title=title,
+            body=f"Fuar & Sergi. {title} — {venue}.",
+            start_utc=start_dt,
+            end_utc=end_dt,
+            source_url=ev_url,
+            location_name=venue,
+            district_hint=district_hint,
+            price_type="paid",
+            price_text="Davetiye / Bilet TÜYAP'ta",
+            image_url=img_url,
+            ticket_url=ev_url,
+            now_utc=now,
+        )
+        if ev:
+            seen_urls.add(ev_url)
+            results.append(ev)
+
+    return results
+
+
+def fetch_official_tuyap_events(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    cfg = config or load_official_sources_config()
+    tuyap_cfg = cfg.get("tuyap") or {}
+    if not tuyap_cfg.get("enabled", False):
+        return []
+    url = tuyap_cfg.get("url", "https://tuyap.com.tr/fuar-takvimi")
+    if url not in _TUYAP_HTML_CACHE:
+        s = _worker_session(session)
+        try:
+            resp = _http_get_soft(s, url, timeout=(5, 12), retries=1)
+            resp.encoding = "utf-8"
+            _TUYAP_HTML_CACHE[url] = resp.text
+        except Exception:
+            _TUYAP_HTML_CACHE[url] = None
+        finally:
+            s.close()
+    html_text = _TUYAP_HTML_CACHE.get(url)
+    if not html_text:
+        return []
+    return parse_tuyap_fairs_html(html_text, city_id, city_cfg, url, now_utc=now_utc)
