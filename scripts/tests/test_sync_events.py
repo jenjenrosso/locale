@@ -264,6 +264,119 @@ class SyncEventsUnitTests(unittest.TestCase):
         self.assertEqual(mb_evs[0].ticket_url, "https://mobilet.com/tr/event/57110/")
         self.assertEqual(mb_evs[0].image_url, "https://cdn.mobilet.com/cms-assets/uploads/sandland.jpeg")
 
+    def test_passo_biletinial_biletimgo_biletcom_parsers(self) -> None:
+        all_cities = se.load_all_city_configs()
+        now = dt.datetime(2026, 12, 28, 0, 0, tzinfo=se.UTC_TZ)
+
+        # 1) Passo: promo/cancelled elenir, çoklu seans birleşir, image_url=None (Referer 403 koruması)
+        passo_evs = se.parse_passo_events(
+            [
+                {
+                    "id": 14769342,
+                    "name": 'Yalın "Bir Büyülü Gece" | Ankara',
+                    "date": "2027-02-13T21:00:00",
+                    "endDate": "2027-02-13T23:30:00",
+                    "venueName": "Ankara Arena Spor Salonu",
+                    "seoUrl": "yalin-ankara",
+                    "eventType": 0,
+                    "isEntertainment": True,
+                    "cancelled": False,
+                },
+                {
+                    "id": 1442613,
+                    "name": "Yeni Yıl Hediyen Passo'dan!",
+                    "date": "0001-01-01T00:00:00",
+                    "eventType": 2,
+                    "cancelled": False,
+                },
+            ],
+            "ankara",
+            all_cities["ankara"],
+            now_utc=now,
+        )
+        self.assertEqual(len(passo_evs), 1)
+        self.assertEqual(passo_evs[0].source, "passo")
+        self.assertEqual(passo_evs[0].ticket_url, "https://www.passo.com.tr/tr/etkinlik/yalin-ankara/14769342")
+        self.assertIsNone(passo_evs[0].image_url)
+
+        # 2) Biletinial: fiyat + merlincdn görsel + mekan + tarih
+        biletinial_html = """
+        <ul class="hpv2-events__grid">
+          <li class="hpv2-event-card">
+            <a class="hpv2-event-card__visual" href="/tr-tr/tiyatro/kirli-sepeti" title="Kirli Sepeti">
+              <img src="https://b6s54eznn8xq.merlincdn.net/Uploads/Films/kirli.jpg" />
+            </a>
+            <div class="hpv2-event-card__body">
+              <h3><a href="/tr-tr/tiyatro/kirli-sepeti">Kirli Sepeti</a></h3>
+              <address><span>Çanakkale İÇDAŞ Kongre Merkezi</span></address>
+              <div>19 Şubat 2027 · Başlangıç Fiyatı ₺850</div>
+            </div>
+          </li>
+        </ul>
+        """
+        bn_evs = se.parse_biletinial_html(
+            biletinial_html, "canakkale", all_cities["canakkale"], "tiyatro", "Tiyatro", now_utc=now
+        )
+        self.assertEqual(len(bn_evs), 1)
+        self.assertEqual(bn_evs[0].price_text, "850 TL'den başlayan")
+        self.assertEqual(bn_evs[0].ticket_url, "https://biletinial.com/tr-tr/tiyatro/kirli-sepeti")
+        self.assertEqual(bn_evs[0].image_url, "https://b6s54eznn8xq.merlincdn.net/Uploads/Films/kirli.jpg")
+
+        # 3) BiletimGO: li.sehiretkli ayrıştırma
+        biletimgo_html = """
+        <ul>
+          <li class="sehiretkli" data-etkinlikadi="Büyük Yılbaşı Partisi">
+            <div class="date">
+              <a href="../../etkinlik/buyuk-yilbasi-partisi-35994">
+                <span class="day">31</span><span class="month">Aralık</span><span class="year">2026</span>
+              </a>
+            </div>
+            <a href="../../etkinlik/buyuk-yilbasi-partisi-35994">
+              <img src="../../images/yilbasi.jpeg" />
+            </a>
+            <div class="info">
+              <p>Büyük Yılbaşı Partisi <span>Container Hall Çanakkale</span></p>
+              <a class="get-ticket" href="../../etkinlik/buyuk-yilbasi-partisi-35994">İncele</a>
+            </div>
+          </li>
+        </ul>
+        """
+        bg_evs = se.parse_biletimgo_html(
+            biletimgo_html,
+            "canakkale",
+            all_cities["canakkale"],
+            "https://www.biletimgo.com/sehir-etkinlikleri/canakkale",
+            now_utc=now,
+        )
+        self.assertEqual(len(bg_evs), 1)
+        self.assertEqual(bg_evs[0].location_name, "Container Hall Çanakkale")
+        self.assertEqual(bg_evs[0].ticket_url, "https://www.biletimgo.com/etkinlik/buyuk-yilbasi-partisi-35994")
+        self.assertEqual(bg_evs[0].image_url, "https://www.biletimgo.com/images/yilbasi.jpeg")
+
+        # 4) Bilet.com: ld+json şehir filtreleme
+        bc_evs = se.parse_biletcom_cached_records(
+            [
+                {
+                    "url": "https://www.bilet.com/etkinlik/museum-of-illusions",
+                    "title": "Museum of Illusions",
+                    "description": "Müze deneyimi.",
+                    "start_date": "2026-12-28T05:00:00.000Z",
+                    "end_date": "2026-12-28T17:00:00.000Z",
+                    "venue": "Museum of Illusions - İstanbul İstiklal",
+                    "city": "İstanbul",
+                    "image_url": "https://static.bilet.com/images/museum.webp",
+                    "price_type": "paid",
+                    "price_text": "390 TL'den başlayan",
+                }
+            ],
+            "istanbul",
+            all_cities["istanbul"],
+            now_utc=now,
+        )
+        self.assertEqual(len(bc_evs), 1)
+        self.assertEqual(bc_evs[0].price_text, "390 TL'den başlayan")
+        self.assertEqual(bc_evs[0].district, "Beyoğlu")
+
 
 import dataclasses  # noqa: E402
 

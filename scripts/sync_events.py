@@ -8,14 +8,18 @@ Desteklenen 81 il kaynakları (öncelik sırası):
   3. official_ssr — Büyükşehir, il ve büyük ilçe SSR etkinlik takvimleri
   4. official_gsb — 81 il Gençlik ve Spor İl Müdürlüğü `/duyurular` şablonu
   5. official_tsf — 81 il Türkiye Satranç Federasyonu (TSF) RSS/SSR + ulusal takvim
-  6. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
-  7. mobilet      — Mobilet Public Search API (JSON, anahtarsız, 81 il)
-  8. biletix      — Biletix Public Solr API (JSON, anahtarsız, 81 il)
-  9. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
+  6. biletinial   — Biletinial 81 İl SSR (tiyatro, müzik, stand-up, opera-bale, spor)
+  7. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
+  8. mobilet      — Mobilet Public Search API (JSON, anahtarsız, 81 il)
+  9. biletimgo    — BiletimGO 81 İl Şehir Etkinlikleri SSR
+ 10. biletcom     — Bilet.com Etkinlik & Müze/Deneyim (SSR + ld+json)
+ 11. passo        — Passo Public Events API (JSON, anahtarsız, 81 il)
+ 12. biletix      — Biletix Public Solr API (JSON, anahtarsız, 81 il)
+ 13. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
 
 Kullanım:
   python scripts/sync_events.py --dry-run --output /tmp/events.json
-  python scripts/sync_events.py --city all-active --sources major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio
+  python scripts/sync_events.py --city all-active --sources major_events,official_api,official_ssr,official_gsb,official_tsf,biletinial,enjoyvent,mobilet,biletimgo,biletcom,passo,biletix,etkinlikio
 """
 
 from __future__ import annotations
@@ -56,10 +60,14 @@ SOURCE_PRIORITY = {
     "official_ssr": 3,
     "official_gsb": 4,
     "official_tsf": 5,
-    "enjoyvent": 6,
-    "mobilet": 7,
-    "biletix": 8,
-    "etkinlikio": 9,
+    "biletinial": 6,
+    "enjoyvent": 7,
+    "mobilet": 8,
+    "biletimgo": 9,
+    "biletcom": 10,
+    "passo": 11,
+    "biletix": 12,
+    "etkinlikio": 13,
 }
 
 TR_MONTHS = {
@@ -1220,6 +1228,664 @@ def fetch_mobilet(
 
 
 # ---------------------------------------------------------------------------
+# 81 İl Passo, Biletinial, BiletimGO ve Bilet.com Adaptörleri
+# ---------------------------------------------------------------------------
+
+_PASSO_CITY_MAP_CACHE: dict[str, dict[str, int]] = {}
+_BILETCOM_EVENTS_CACHE: dict[str, list[dict[str, Any]]] = {}
+
+_BILETINIAL_CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("tiyatro", "Tiyatro"),
+    ("muzik", "Müzik / Konser"),
+    ("stand-up", "Stand-Up"),
+    ("opera-bale", "Opera / Bale"),
+    ("spor", "Spor"),
+)
+
+_BILETCOM_NON_EVENT_SLUGS = {
+    "aktivite",
+    "akvaryum",
+    "arama",
+    "cocuk",
+    "festival",
+    "hayvanat-bahcesi",
+    "konser",
+    "muze",
+    "sergi",
+    "spor",
+    "stand-up",
+    "tiyatro",
+    "istanbul",
+    "ankara",
+    "izmir",
+    "antalya",
+    "bursa",
+    "canakkale",
+    "adana",
+    "mersin",
+    "eskisehir",
+    "konya",
+    "kocaeli",
+    "gaziantep",
+    "samsun",
+    "trabzon",
+    "mugla",
+    "aydin",
+    "denizli",
+    "tekirdag",
+    "balikesir",
+}
+
+_BROWSER_UA_STR = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
+
+def parse_passo_events(
+    items: list[dict[str, Any]],
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Passo Public Events API (`allevents`) yanıtını `SyncedEvent` listesine çevirir."""
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        if it.get("cancelled") is True or it.get("eventType") == 2:
+            continue
+        ev_id = it.get("id")
+        seo = clean_whitespace(str(it.get("seoUrl") or ""))
+        raw_date = clean_whitespace(str(it.get("date") or ""))
+        if not ev_id or not raw_date or raw_date.startswith("0001-"):
+            continue
+        start_dt = _parse_iso_dt_tr(raw_date)
+        if not start_dt or not is_within_sync_window(start_dt, now_utc=now):
+            continue
+        end_dt = _parse_iso_dt_tr(str(it.get("endDate") or ""))
+
+        raw_name = re.sub(
+            rf"\s*\|\s*{re.escape(city_cfg['name'])}\s*$",
+            "",
+            str(it.get("name") or ""),
+            flags=re.I,
+        )
+        title = clamp_title(raw_name)
+        if len(title) < 3:
+            continue
+        venue = clean_whitespace(str(it.get("venueName") or "")) or city_cfg["name"]
+
+        key = (normalize_tr_key(title), normalize_tr_key(venue))
+        existing = grouped.get(key)
+        if existing is None:
+            grouped[key] = {
+                "item": it,
+                "ev_id": ev_id,
+                "seo": seo,
+                "title": title,
+                "venue": venue,
+                "start_dt": start_dt,
+                "end_dt": end_dt,
+                "count": 1,
+            }
+        else:
+            existing["count"] += 1
+            if start_dt < existing["start_dt"]:
+                existing["item"] = it
+                existing["ev_id"] = ev_id
+                existing["seo"] = seo
+                existing["start_dt"] = start_dt
+                existing["end_dt"] = end_dt
+
+    results: list[SyncedEvent] = []
+    for entry in grouped.values():
+        it = entry["item"]
+        ev_id = entry["ev_id"]
+        seo = entry["seo"]
+        title = entry["title"]
+        venue = entry["venue"]
+        start_dt: dt.datetime = entry["start_dt"]
+        end_dt: dt.datetime | None = entry["end_dt"]
+        count = entry["count"]
+
+        expires_dt = start_dt + dt.timedelta(hours=4)
+        if end_dt and end_dt > expires_dt:
+            expires_dt = min(end_dt, now + dt.timedelta(days=89, hours=20))
+
+        ev_url = (
+            f"https://www.passo.com.tr/tr/etkinlik/{seo}/{ev_id}"
+            if seo
+            else f"https://www.passo.com.tr/tr/etkinlik/{ev_id}"
+        )
+        t_low = title.lower()
+        is_sport = bool(_SPORT_TITLE_RE.search(title)) or it.get("isEntertainment") is False
+        business_key = "official_sports" if is_sport else "tickets"
+
+        is_free = "ücretsiz" in t_low or "ucretsiz" in t_low
+        sess_note = f" ({count} seans — diğer tarihler Passo'da.)" if count > 1 else ""
+        desc_body = f"{title} — {venue}.{sess_note}"
+        district = resolve_district(city_cfg, venue, title)
+
+        # Not: image.passo.com.tr Referer olmadan 403 döndüğü için image_url=None bırakılır.
+        results.append(
+            SyncedEvent(
+                source="passo",
+                business_key=business_key,
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(desc_body, "Passo", ev_url),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=ev_url,
+                source_label="Passo",
+                price_type="free" if is_free else "paid",
+                price_text="Ücretsiz" if is_free else "Bilet bilgisi Passo'da",
+                location_name=venue,
+                location_maps_url=build_maps_url(venue, city_cfg["name"]),
+                image_url=None,
+                ticket_url=ev_url,
+            )
+        )
+    return results
+
+
+def fetch_passo(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Passo Public API üzerinden 81 ilin aktif etkinliklerini çeker."""
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    s = requests.Session()
+    s.headers.update(
+        {
+            "User-Agent": _BROWSER_UA_STR,
+            "Accept": "application/json, text/plain, */*",
+            "Content-Type": "application/json",
+            "Accept-Language": "tr-TR,tr;q=0.9",
+        }
+    )
+    try:
+        if "cities" not in _PASSO_CITY_MAP_CACHE:
+            rc = s.get("https://ticketingweb.passo.com.tr/api/passoweb/getcities", timeout=10)
+            rc.raise_for_status()
+            mapping: dict[str, int] = {}
+            for c in (rc.json().get("valueList") or []):
+                if isinstance(c, dict) and c.get("id") and c.get("name"):
+                    norm = normalize_tr_key(str(c["name"]))
+                    norm = _TR_CITY_ALIASES.get(norm, norm)
+                    mapping[norm] = int(c["id"])
+            _PASSO_CITY_MAP_CACHE["cities"] = mapping
+
+        city_map = _PASSO_CITY_MAP_CACHE["cities"]
+        target_norm = normalize_tr_key(city_cfg["name"])
+        passo_city_id = city_map.get(target_norm)
+        if not passo_city_id:
+            return []
+
+        all_items: list[dict[str, Any]] = []
+        page_size = 100
+        for page_idx in range(5):
+            rp = s.post(
+                "https://ticketingweb.passo.com.tr/api/passoweb/allevents",
+                json={
+                    "CountRequired": True,
+                    "HastagId": None,
+                    "CityId": passo_city_id,
+                    "date": None,
+                    "VenueId": None,
+                    "GenreId": None,
+                    "LanguageId": 618,
+                    "from": page_idx * page_size,
+                    "size": page_size,
+                },
+                timeout=12,
+            )
+            rp.raise_for_status()
+            payload = rp.json()
+            chunk = payload.get("valueList") or []
+            all_items.extend(chunk)
+            total = int(payload.get("totalItemCount") or 0)
+            if len(all_items) >= total or len(chunk) < page_size:
+                break
+        return parse_passo_events(all_items, city_id, city_cfg, now_utc=now)
+    finally:
+        s.close()
+
+
+def parse_biletinial_html(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    category_slug: str,
+    category_label: str,
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Biletinial `li.hpv2-event-card` SSR kartlarını `SyncedEvent` listesine çevirir."""
+    if not html_text:
+        return []
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    soup = BeautifulSoup(html_text, "html.parser")
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for card in soup.select("li.hpv2-event-card"):
+        h3_a = card.select_one("h3 a[href]") or card.select_one("a.hpv2-event-card__visual[href]")
+        if h3_a is None:
+            continue
+        raw_href = (h3_a.get("href") or "").strip()
+        if not raw_href:
+            continue
+        ev_url = urllib.parse.urljoin("https://biletinial.com", raw_href)
+        if ev_url in seen_urls:
+            continue
+
+        title = clamp_title(clean_whitespace(h3_a.get_text(" ") or h3_a.get("title") or ""))
+        if len(title) < 3:
+            continue
+
+        card_text = clean_whitespace(card.get_text(" "))
+        parsed_dt = oa.parse_turkish_date_range(card_text, now_utc=now)
+        if parsed_dt is None:
+            continue
+        start_dt, end_dt = parsed_dt
+        if not oa.is_event_active_in_window(start_dt, end_dt, now_utc=now):
+            continue
+
+        expires_dt = start_dt + dt.timedelta(hours=4)
+        if end_dt and end_dt > expires_dt:
+            expires_dt = min(end_dt, now + dt.timedelta(days=89, hours=20))
+
+        addr = card.select_one("address")
+        venue = clean_whitespace(addr.get_text(" ")) if addr else city_cfg["name"]
+        if not venue:
+            venue = city_cfg["name"]
+
+        img_tag = card.select_one("img")
+        raw_img = (img_tag.get("src") or img_tag.get("data-src")) if img_tag else None
+        img_url = sanitize_image_url(
+            urllib.parse.urljoin("https://biletinial.com", raw_img.strip())
+            if isinstance(raw_img, str) and raw_img.strip()
+            else None
+        )
+
+        # Başlangıç Fiyatı ₺850 / 850 TL
+        price_type = "paid"
+        price_text = "Bilet bilgisi Biletinial'da"
+        low_txt = card_text.lower()
+        if "ücretsiz" in low_txt or "ucretsiz" in low_txt:
+            price_type = "free"
+            price_text = "Ücretsiz"
+        else:
+            m_price = re.search(r"₺\s*([\d.]+(?:,\d+)?)|([\d.]+(?:,\d+)?)\s*(?:₺|TL)", card_text)
+            if m_price:
+                raw_num = (m_price.group(1) or m_price.group(2) or "").strip()
+                if raw_num in {"0", "0,00"}:
+                    price_type = "free"
+                    price_text = "Ücretsiz"
+                elif raw_num:
+                    price_text = f"{raw_num} TL'den başlayan"
+
+        is_sport = category_slug == "spor" or bool(_SPORT_TITLE_RE.search(title))
+        business_key = "official_sports" if is_sport else "tickets"
+        district = resolve_district(city_cfg, venue, title)
+
+        seen_urls.add(ev_url)
+        results.append(
+            SyncedEvent(
+                source="biletinial",
+                business_key=business_key,
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(
+                    f"Kategori: {category_label}. {title} — {venue}.",
+                    "Biletinial",
+                    ev_url,
+                ),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=ev_url,
+                source_label="Biletinial",
+                price_type=price_type,
+                price_text=price_text,
+                location_name=venue,
+                location_maps_url=build_maps_url(venue, city_cfg["name"]),
+                image_url=img_url,
+                ticket_url=ev_url,
+            )
+        )
+    return results
+
+
+def fetch_biletinial(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Biletinial 5 kategori sayfasını (tiyatro, müzik, stand-up, opera-bale, spor) eşzamanlı çeker."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+
+    def _fetch_cat(cat_pair: tuple[str, str]) -> list[SyncedEvent]:
+        cat_slug, cat_label = cat_pair
+        s = requests.Session()
+        s.headers.update({"User-Agent": _BROWSER_UA_STR, "Accept-Language": "tr-TR,tr;q=0.9"})
+        try:
+            url = f"https://biletinial.com/tr-tr/{cat_slug}/{city_id}"
+            resp = s.get(url, timeout=(5, 10))
+            if resp.status_code != 200:
+                return []
+            return parse_biletinial_html(
+                resp.text, city_id, city_cfg, cat_slug, cat_label, now_utc=now
+            )
+        except Exception:
+            return []
+        finally:
+            s.close()
+
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+    with ThreadPoolExecutor(max_workers=len(_BILETINIAL_CATEGORIES)) as pool:
+        for chunk in pool.map(_fetch_cat, _BILETINIAL_CATEGORIES):
+            for ev in chunk:
+                if ev.source_url not in seen_urls:
+                    seen_urls.add(ev.source_url)
+                    results.append(ev)
+    return results
+
+
+def parse_biletimgo_html(
+    html_text: str,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    base_url: str,
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """BiletimGO `/sehir-etkinlikleri/{city_id}` `li.sehiretkli` kartlarını ayrıştırır."""
+    if not html_text:
+        return []
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    soup = BeautifulSoup(html_text, "html.parser")
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for li in soup.select("li.sehiretkli"):
+        a_tag = li.select_one("a.get-ticket[href]") or li.select_one("a[href*='/etkinlik/']")
+        if a_tag is None:
+            continue
+        raw_href = (a_tag.get("href") or "").strip()
+        if not raw_href:
+            continue
+        ev_url = urllib.parse.urljoin(base_url, raw_href)
+        if ev_url in seen_urls:
+            continue
+
+        title = clamp_title(clean_whitespace(li.get("data-etkinlikadi") or ""))
+        venue_el = li.select_one(".info p span")
+        venue = clean_whitespace(venue_el.get_text(" ")) if venue_el else city_cfg["name"]
+        if len(title) < 3:
+            p_el = li.select_one(".info p")
+            if p_el:
+                raw_p = clean_whitespace(p_el.get_text(" "))
+                if venue and venue in raw_p:
+                    raw_p = raw_p.replace(venue, "").strip()
+                title = clamp_title(raw_p)
+        if len(title) < 3:
+            continue
+
+        day_s = clean_whitespace((li.select_one(".date .day") or BeautifulSoup("", "html.parser")).get_text())
+        mo_s = clean_whitespace((li.select_one(".date .month") or BeautifulSoup("", "html.parser")).get_text())
+        yr_s = clean_whitespace((li.select_one(".date .year") or BeautifulSoup("", "html.parser")).get_text())
+        date_str = f"{day_s} {mo_s} {yr_s}".strip()
+        parsed_dt = oa.parse_turkish_date_range(date_str, now_utc=now)
+        if parsed_dt is None:
+            continue
+        start_dt, end_dt = parsed_dt
+        if not is_within_sync_window(start_dt, now_utc=now):
+            continue
+
+        img_tag = li.select_one("img[src]")
+        raw_img = (img_tag.get("src") or "").strip() if img_tag else ""
+        img_url = sanitize_image_url(urllib.parse.urljoin(base_url, raw_img) if raw_img else None)
+
+        t_low = title.lower()
+        is_free = "ücretsiz" in t_low or "ucretsiz" in t_low
+        is_sport = bool(_SPORT_TITLE_RE.search(title))
+        business_key = "official_sports" if is_sport else "tickets"
+        district = resolve_district(city_cfg, venue, title)
+
+        seen_urls.add(ev_url)
+        results.append(
+            SyncedEvent(
+                source="biletimgo",
+                business_key=business_key,
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(
+                    f"{title} — {venue}.",
+                    "BiletimGO",
+                    ev_url,
+                ),
+                event_start_at=start_dt,
+                expires_at=end_dt or (start_dt + dt.timedelta(hours=5)),
+                source_url=ev_url,
+                source_label="BiletimGO",
+                price_type="free" if is_free else "paid",
+                price_text="Ücretsiz" if is_free else "Bilet bilgisi BiletimGO'da",
+                location_name=venue or city_cfg["name"],
+                location_maps_url=build_maps_url(venue or city_cfg["name"], city_cfg["name"]),
+                image_url=img_url,
+                ticket_url=ev_url,
+            )
+        )
+    return results
+
+
+def fetch_biletimgo(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """BiletimGO `/sehir-etkinlikleri/{city_id}` sayfasını çeker."""
+    url = f"https://www.biletimgo.com/sehir-etkinlikleri/{city_id}"
+    s = requests.Session()
+    s.headers.update({"User-Agent": _BROWSER_UA_STR, "Accept-Language": "tr-TR,tr;q=0.9"})
+    try:
+        resp = s.get(url, timeout=(5, 10))
+        if resp.status_code != 200:
+            return []
+        return parse_biletimgo_html(resp.text, city_id, city_cfg, url, now_utc=now_utc)
+    except Exception:
+        return []
+    finally:
+        s.close()
+
+
+def parse_biletcom_cached_records(
+    records: list[dict[str, Any]],
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """Bilet.com önbelleğe alınmış `ld+json` etkinlik kayıtlarını hedef ile göre filtreler."""
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    results: list[SyncedEvent] = []
+    seen_urls: set[str] = set()
+
+    for rec in records:
+        ev_url = rec.get("url") or ""
+        if not ev_url or ev_url in seen_urls:
+            continue
+        raw_city = clean_whitespace(str(rec.get("city") or ""))
+        venue = clean_whitespace(str(rec.get("venue") or ""))
+        title = clamp_title(str(rec.get("title") or ""))
+        if len(title) < 3:
+            continue
+
+        # Şehir eşleştirme: önce ld+json addressLocality, yoksa başlık/mekân
+        if raw_city:
+            if not _city_matches_target(raw_city, city_cfg):
+                continue
+        else:
+            target_norm = normalize_tr_key(city_cfg["name"])
+            if target_norm not in normalize_tr_key(f"{title} {venue}"):
+                continue
+
+        start_dt = _parse_iso_dt_tr(rec.get("start_date"))
+        end_dt = _parse_iso_dt_tr(rec.get("end_date"))
+        if start_dt is None:
+            continue
+        if not oa.is_event_active_in_window(start_dt, end_dt, now_utc=now):
+            continue
+
+        expires_dt = start_dt + dt.timedelta(hours=8)
+        if end_dt and end_dt > expires_dt:
+            expires_dt = min(end_dt, now + dt.timedelta(days=89, hours=20))
+
+        price_type = rec.get("price_type") or "paid"
+        price_text = rec.get("price_text") or "Bilet bilgisi Bilet.com'da"
+        desc = clean_whitespace(str(rec.get("description") or f"{title} — {venue or city_cfg['name']}."))
+        loc = venue or city_cfg["name"]
+        district = resolve_district(city_cfg, loc, title)
+        is_sport = bool(_SPORT_TITLE_RE.search(title))
+
+        seen_urls.add(ev_url)
+        results.append(
+            SyncedEvent(
+                source="biletcom",
+                business_key="official_sports" if is_sport else "tickets",
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(desc[:500], "Bilet.com", ev_url),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=ev_url,
+                source_label="Bilet.com",
+                price_type=price_type,
+                price_text=price_text,
+                location_name=loc,
+                location_maps_url=build_maps_url(loc, city_cfg["name"]),
+                image_url=sanitize_image_url(rec.get("image_url")),
+                ticket_url=ev_url,
+            )
+        )
+    return results
+
+
+def fetch_biletcom(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Bilet.com `/etkinlik` vitrinindeki tüm aktif etkinlik/müze/deneyim sayfalarının
+    `schema.org ld+json` verilerini süreç başına yalnızca bir kez paralel indirip önbellekler.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    cache_key = "all_tr"
+    if cache_key not in _BILETCOM_EVENTS_CACHE:
+        records: list[dict[str, Any]] = []
+        s = requests.Session()
+        s.headers.update({"User-Agent": _BROWSER_UA_STR, "Accept-Language": "tr-TR,tr;q=0.9"})
+        try:
+            resp = s.get("https://www.bilet.com/etkinlik", timeout=(5, 12))
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+            card_hints: dict[str, dict[str, str | None]] = {}
+            for a in soup.find_all("a", href=True):
+                h = (a.get("href") or "").strip()
+                m = re.match(r"^https://www\.bilet\.com/etkinlik/([a-z0-9\-]+)$", h)
+                if not m:
+                    continue
+                slug = m.group(1)
+                if slug in _BILETCOM_NON_EVENT_SLUGS:
+                    continue
+                txt = clean_whitespace(a.get_text(" "))
+                img = a.find("img")
+                img_u = (img.get("src") or img.get("data-src")) if img else None
+                m_p = re.search(r"([\d.]+(?:,\d+)?)\s*TL", txt)
+                price_hint = f"{m_p.group(1)} TL'den başlayan" if m_p else None
+                prev = card_hints.get(h) or {}
+                card_hints[h] = {
+                    "price_hint": price_hint or prev.get("price_hint"),
+                    "image_hint": img_u or prev.get("image_hint"),
+                }
+
+            def _fetch_detail(item: tuple[str, dict[str, str | None]]) -> dict[str, Any] | None:
+                url, hints = item
+                ds = requests.Session()
+                ds.headers.update({"User-Agent": _BROWSER_UA_STR, "Accept-Language": "tr-TR,tr;q=0.9"})
+                try:
+                    dr = ds.get(url, timeout=(5, 10))
+                    if dr.status_code != 200:
+                        return None
+                    ld_evs = _extract_jsonld_events(dr.text)
+                    if not ld_evs:
+                        return None
+                    ev = ld_evs[0]
+                    loc = ev.get("location") if isinstance(ev.get("location"), dict) else {}
+                    addr = loc.get("address") if isinstance(loc.get("address"), dict) else {}
+                    p_type, p_text = _extract_offer_price(ev.get("offers"))
+                    if p_text == "Bilet bilgisi kaynak sitede" and hints.get("price_hint"):
+                        p_text = str(hints["price_hint"])
+                    elif p_text == "Bilet bilgisi kaynak sitede":
+                        p_text = "Bilet bilgisi Bilet.com'da"
+                    img_val = hints.get("image_hint") or ev.get("image")
+                    if isinstance(img_val, list) and img_val:
+                        img_val = img_val[0]
+                    return {
+                        "url": url,
+                        "title": ev.get("name"),
+                        "description": ev.get("description"),
+                        "start_date": ev.get("startDate"),
+                        "end_date": ev.get("endDate"),
+                        "venue": loc.get("name"),
+                        "city": addr.get("addressLocality"),
+                        "image_url": img_val if isinstance(img_val, str) else None,
+                        "price_type": p_type,
+                        "price_text": p_text,
+                    }
+                except Exception:
+                    return None
+                finally:
+                    ds.close()
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for rec in pool.map(_fetch_detail, list(card_hints.items())[:50]):
+                    if rec:
+                        records.append(rec)
+        except Exception:
+            records = []
+        finally:
+            s.close()
+        _BILETCOM_EVENTS_CACHE[cache_key] = records
+
+    return parse_biletcom_cached_records(_BILETCOM_EVENTS_CACHE[cache_key], city_id, city_cfg, now_utc=now)
+
+
+# ---------------------------------------------------------------------------
 # Kaynaklar Arası Tekilleştirme (Deduplication)
 # ---------------------------------------------------------------------------
 
@@ -1698,6 +2364,8 @@ def sync_single_city(
                     city_cfg,
                     config=loaded_official_cfg,
                 )
+            elif src == "biletinial":
+                fetched = fetch_biletinial(session, city_id, city_cfg)
             elif src == "enjoyvent":
                 fetched = fetch_enjoyvent(
                     session,
@@ -1709,6 +2377,12 @@ def sync_single_city(
                 )
             elif src == "mobilet":
                 fetched = fetch_mobilet(session, city_id, city_cfg)
+            elif src == "biletimgo":
+                fetched = fetch_biletimgo(session, city_id, city_cfg)
+            elif src == "biletcom":
+                fetched = fetch_biletcom(session, city_id, city_cfg)
+            elif src == "passo":
+                fetched = fetch_passo(session, city_id, city_cfg)
             elif src == "biletix":
                 fetched = fetch_biletix(session, city_id, city_cfg)
             elif src == "etkinlikio":
@@ -1755,7 +2429,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--sources",
-        default="major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio",
+        default="major_events,official_api,official_ssr,official_gsb,official_tsf,biletinial,enjoyvent,mobilet,biletimgo,biletcom,passo,biletix,etkinlikio",
         help="Virgülle ayrılmış 81 il kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")

@@ -104,13 +104,18 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
   - **`official_ssr` (Dalga 2):** Tek ortak kart ayrıştırıcısı + opsiyonel `detail_follow` detay takipçisi ile Büyükşehir, İl/İlçe belediyeleri, 30+ üniversite (İTÜ, YTÜ, Hacettepe, Gazi, DEÜ, Akdeniz, Selçuk, OMÜ, KTÜ, Fırat, ÇOMÜ, Bilkent, Aksaray, Ardahan, Artvin Çoruh, Giresun, Hakkari, Iğdır, Karabük, KMÜ, Kastamonu, Kütahya DPÜ, Muş Alparslan, Niğde OHÜ, Siirt, Mersin, Afyon AKÜ, Çankırı Karatekin, Osmaniye) ve kültür kurumları (Salt, Akbank Sanat, İş Sanat, Pera Müzesi, Borusan Sanat, Borusan Contemporary, CerModern, Erimtan, CSO Ada, Arkas Sanat, AASSM, Antalya Kültür Sanat, OMM, Adana Şehir Tiyatrosu, Eskişehir Senfoni, Denizli E-Bilet, Radar İstanbul, Kadıköy, Arnavutköy, Tuzla, Karşıyaka, Muratpaşa, Seyhan, Çukurova, Yıldırım, Osmangazi, Kayapınar, Tuşba, İpekyolu, Yeşilyurt, Göreme, Bodrum, Datça vb.) — `default_price_type` ile belediye ücretsiz / biletli kurum ayrımı korunur.
   - **`official_gsb` (Dalga 3):** Tek ortak adaptörle 81 il `{il}.gsb.gov.tr/duyurular`; yalnızca gelecek/devam eden spor-gençlik etkinlikleri `official_sports` (`spor_salonu`) olarak eklenir ve **`Spor / Doğa`** kategori filtresiyle eşleşir.
   - **`official_tsf` (Dalga 4):** Tek ortak adaptörle 81 il Türkiye Satranç Federasyonu (`https://{il}.tsf.org.tr/?format=feed&type=rss` + RSS kapalı illerde Joomla HTML SSR yedeği + ulusal `https://www.tsf.org.tr/takvim` şehir eşleştirme); antrenör/hakem kursları, geçmiş haberler ve başka il duyuruları elenerek tüm yaklaşan satranç turnuvaları **`Spor / Doğa`** (`official_sports`) kategorisine aktarılır.
-- **81 İl Çoklu Bilet Kaynakları (`scripts/sync_events.py`):**
+- **81 İl Çoklu Bilet Kaynakları (`scripts/sync_events.py` — 8 bilet platformu doğrudan + 5 resmî katman = 13 kaynak):**
+  - **`biletinial`:** 81 il 5 kategori (`tiyatro`, `muzik`, `stand-up`, `opera-bale`, `spor`) paralel SSR (`li.hpv2-event-card`, `merlincdn` JPG afiş, başlangıç ₺ fiyatı ve doğrudan `biletinial.com` linki — Devlet/Şehir Tiyatroları & BKM turneleri dahil).
   - **`enjoyvent`:** 35 sayfa + 90 gün kronolojik erken çıkış (büyük şehir kesintisi giderildi).
   - **`mobilet`:** `POST https://api-v2.mobilet.com/event/searchEvent` tek geçişli önbellekli 81 il adaptörü (doğrudan `mobilet.com` bilet linki + yüksek çözünürlüklü JPEG afişler).
+  - **`biletimgo`:** 81 il `/sehir-etkinlikleri/{il}` SSR (`li.sehiretkli`, JPEG afiş ve doğrudan `biletimgo.com` linki).
+  - **`biletcom`:** Bilet.com `/etkinlik` vitrini + `schema.org ld+json` tek geçişli önbellekli müze/deneyim/etkinlik adaptörü.
+  - **`passo`:** `ticketingweb.passo.com.tr` (`getcities` + `allevents`) 81 il açık JSON API (doğrudan `passo.com.tr` bilet linki).
   - **`biletix`:** `https://www.biletix.com/solr/tr/select/` tek geçişli önbellekli 81 il adaptörü (`type:event`, `status:s01_onsale`, çoklu seans tekilleştirme, `SPORT` → `Spor / Doğa`, `.avif` koruması ve doğrudan `biletix.com` bilet linki).
+  - **`etkinlikio`:** 81 il RSS akışı.
 - **Mağaza Görselleri:** Google Play `1024×500` feature graphic (`assets/store/google_play_banner_crimson_1024x500.png`) ve 1080p Türkçe tanıtım videosu (`locale-tanitim-v2-1080p.mp4`) onaylandı.
 - **Uzun Süreli Sergi Bitiş Tarihi & Ücretsiz Tespiti:** `parse_turkish_date_range` (`2/3 Ocak 2027` dahil) ve `is_event_active_in_window` ile çok günlü sergiler ve turnuvalar bitiş gününe kadar yayında kalır (`meta.event_end_at` + `expires_at`); `Enjoyvent` ve `Etkinlik.io` üzerinde de `"ücretsiz"` / `"halka açık"` tespiti iyileştirildi.
-- **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB/TSF/Biletix-SPORT/Mobilet-Spor etkinlikleri filtrelenebilir hale getirildi.
+- **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB/TSF/Biletinial-Spor/Biletix-SPORT/Mobilet-Spor etkinlikleri filtrelenebilir hale getirildi.
 
 ---
 
@@ -122,7 +127,7 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
 | **Faz B** | 3 ayrı arayüz, ortalı `locale` alt menü, Kayıtlı Topluluklar + Açık/Onaylı üyelik, akıllı arama, Harita Modu + yürüme/araç mesafesi | ✅ Tamamlandı |
 | **Faz D** | Günlük çok kaynaklı etkinlik otomasyonu + şehir harita katmanları + Nöbetçi Eczane + Haftalık Özet | ✅ Canlıda |
 | **Faz F** | **Türkiye Geneli 81 İl Genişlemesi + Saf Etkinlik & Topluluk Platformu** (`006`/`007`/`008` canlıda, 81/81 il aktif, 81/81 CDN OSM paketi, 80 il nöbetçi eczane, `major_events_tr.json` + 2 aylık otomatik kontrol) | ✅ Canlıda |
-| **Faz G** | **Resmî Kurum (219 Kaynak · 68 İl + 81 İl GSB + 81 İl TSF) & Biletix/Mobilet/Enjoyvent Entegrasyonu** | ✅ Canlıda |
+| **Faz G** | **13 Kaynaklı 81 İl Etkinlik Ekosistemi** (219 Resmî Kurum · 68 İl + 81 İl GSB/TSF + Biletinial/Enjoyvent/Mobilet/BiletimGO/Bilet.com/Passo/Biletix/Etkinlik.io) | ✅ Canlıda |
 | **Faz C** | **Google Sign-In** (Google Cloud OAuth + Supabase Provider + SHA-1), **Sign in with Apple** (iOS) ve **Firebase** (`google-services.json` ile FCM topic bildirimleri + Crashlytics) | ⏳ Sırada |
 | **Faz E** | **Google Play Yayını:** Release keystore + imzalı `.aab`, mağaza görselleri (`1024×500` + ekran görüntüleri + tanıtım videosu), Play Console Veri Güvenliği, **kapalı test (12 test kullanıcısı × 14 gün)** → Genel yayın | ⏳ Planlandı |
 | **Faz 2** | Yayın sonrası: Topluluk büyüme metrikleri, ölçekli harita altlığı (MapTiler/Protomaps), iOS App Store sürümü | 🔮 Sonra |
