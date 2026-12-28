@@ -86,23 +86,72 @@ abstract final class ExternalLauncher {
     return _launchExternal(uri);
   }
 
+  /// Etkinliği tek dokunuşla Google Takvim'e (veya tarayıcı takvimine) ekler.
+  /// Ek yerel izin gerektirmez; Android ve iOS'ta doğrudan çalışır.
+  static Future<bool> addToGoogleCalendar({
+    required String title,
+    required DateTime startAt,
+    DateTime? endAt,
+    String? location,
+    String? details,
+  }) async {
+    final startUtc = startAt.toUtc();
+    final endUtc = (endAt != null && endAt.isAfter(startAt))
+        ? endAt.toUtc()
+        : startUtc.add(const Duration(hours: 2));
+
+    String fmt(DateTime d) {
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${d.year}${two(d.month)}${two(d.day)}T'
+          '${two(d.hour)}${two(d.minute)}${two(d.second)}Z';
+    }
+
+    final params = <String, String>{
+      'action': 'TEMPLATE',
+      'text': title.trim(),
+      'dates': '${fmt(startUtc)}/${fmt(endUtc)}',
+    };
+    if (location != null && location.trim().isNotEmpty) {
+      params['location'] = location.trim();
+    }
+    if (details != null && details.trim().isNotEmpty) {
+      params['details'] = details.trim();
+    }
+
+    final uri = Uri.https('calendar.google.com', '/calendar/render', params);
+    return _launchExternal(uri);
+  }
+
   static Future<ShareResult> sharePost({
     required String title,
     required String businessName,
     required String cityName,
     required String district,
     String? highlightLine,
+    String? venue,
+    String? priceText,
+    String? sourceUrl,
   }) async {
-    final buffer = StringBuffer()
-      ..writeln('$title — $businessName')
-      ..writeln('$district, $cityName');
+    final buffer = StringBuffer()..writeln(title);
     if (highlightLine != null && highlightLine.isNotEmpty) {
-      buffer.writeln(highlightLine);
+      buffer.writeln('📅 $highlightLine');
+    }
+    final locLabel = (venue != null && venue.trim().isNotEmpty)
+        ? '${venue.trim()} ($district, $cityName)'
+        : '$district, $cityName';
+    buffer.writeln('📍 $locLabel');
+    if (priceText != null && priceText.trim().isNotEmpty) {
+      buffer.writeln('🎟️ ${priceText.trim()}');
+    } else if (businessName.trim().isNotEmpty) {
+      buffer.writeln('🏛️ ${businessName.trim()}');
+    }
+    if (sourceUrl != null && sourceUrl.trim().isNotEmpty) {
+      buffer.writeln('🔗 ${sourceUrl.trim()}');
     }
     buffer
       ..writeln()
       ..write(
-        '${AppConfig.appName} uygulamasında gör: ${AppConfig.appStoreUrl}',
+        '${AppConfig.appName} ile şehrindeki etkinlikleri kaçırma: ${AppConfig.appStoreUrl}',
       );
 
     return SharePlus.instance.share(

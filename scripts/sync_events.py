@@ -2205,6 +2205,27 @@ class SupabaseSyncClient:
 
         return {"inserted": inserted, "skipped_existing": skipped, "upgraded": upgraded}
 
+    def cleanup_expired_bot_events(self, retention_days: int = 14) -> int:
+        """
+        Süresi `retention_days` (varsayılan 14) günden önce dolmuş yalnızca bot/otomasyon
+        etkinliklerini (`meta->>source_url IS NOT NULL`) siler; topluluk/kullanıcı
+        paylaşımlarına dokunmaz. Supabase 500 MB ücretsiz kotasını korur.
+        """
+        cutoff_iso = (dt.datetime.now(UTC_TZ) - dt.timedelta(days=retention_days)).isoformat()
+        resp = self.session.delete(
+            f"{self.base_url}/rest/v1/posts",
+            params={
+                "type": "eq.event",
+                "expires_at": f"lt.{cutoff_iso}",
+                "meta->>source_url": "not.is.null",
+            },
+            headers={"Prefer": "return=representation"},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        deleted = resp.json()
+        return len(deleted) if isinstance(deleted, list) else 0
+
 
 # ---------------------------------------------------------------------------
 # 81 İl Konfigürasyon Birleştirme (cities_tr.json + sources.json)
@@ -2722,6 +2743,15 @@ def main() -> int:
                     fh.write(health_line)
         except Exception as exc:
             print(f"[WARN] Kaynak sağlık kontrolü hatası: {exc}", file=sys.stderr)
+
+    # 14 günden eski süresi dolmuş bot etkinliklerini otomatik temizle
+    if not args.dry_run and client is not None:
+        try:
+            purged = client.cleanup_expired_bot_events(retention_days=14)
+            if purged > 0:
+                print(f"[CLEANUP] 14 günden eski {purged} geçmiş bot etkinliği temizlendi.")
+        except Exception as exc:
+            print(f"[WARN] Geçmiş etkinlik temizleme hatası: {exc}", file=sys.stderr)
 
     return 0
 

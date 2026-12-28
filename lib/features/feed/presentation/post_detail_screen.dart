@@ -92,7 +92,39 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       cityName: post.cityName,
       district: post.district,
       highlightLine: highlight,
+      venue: post.eventLocationName,
+      priceText: post.priceText,
+      sourceUrl: post.ticketUrl ?? post.sourceUrl,
     );
+  }
+
+  Future<void> _onAddToCalendar(FeedPost post) async {
+    final start = post.eventStartAt;
+    if (start == null) return;
+    _trackAction('add_to_calendar');
+    final eventUrl = post.ticketUrl ?? post.sourceUrl;
+    final rawEnd = post.meta['event_end_at'] as String?;
+    final parsedEnd = rawEnd != null ? DateTime.tryParse(rawEnd) : null;
+    final loc = post.eventLocationName != null
+        ? '${post.eventLocationName}, ${post.cityName}'
+        : '${post.district}, ${post.cityName}';
+    final details = [
+      if (post.priceText != null) 'Giriş: ${post.priceText}',
+      if (eventUrl != null) 'Detay: $eventUrl',
+      '${AppConfig.appName} üzerinden eklendi.',
+    ].join('\n');
+    final ok = await ExternalLauncher.addToGoogleCalendar(
+      title: post.title,
+      startAt: start,
+      endAt: parsedEnd,
+      location: loc,
+      details: details,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Takvim uygulaması açılamadı.')),
+      );
+    }
   }
 
   Future<void> _onWhatsApp(FeedPost post) async {
@@ -205,6 +237,13 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   color: isSaved ? theme.colorScheme.primary : null,
                 ),
               ),
+              if (post.postType == PostType.event &&
+                  post.eventStartAt != null)
+                IconButton(
+                  onPressed: () => _onAddToCalendar(post),
+                  tooltip: 'Takvime Ekle',
+                  icon: const Icon(Icons.event_available_outlined),
+                ),
               IconButton(
                 onPressed: () => _onShare(post),
                 tooltip: AppStrings.shareCta,
@@ -340,7 +379,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      _PostMetaInfoCard(post: post),
+                      _PostMetaInfoCard(
+                        post: post,
+                        onAddToCalendar: () => _onAddToCalendar(post),
+                      ),
                       if (post.postType == PostType.event) ...[
                         const SizedBox(height: 14),
                         _EventRsvpCard(postId: post.id),
@@ -528,9 +570,13 @@ class _SourceWebsiteCard extends StatelessWidget {
 }
 
 class _PostMetaInfoCard extends ConsumerWidget {
-  const _PostMetaInfoCard({required this.post});
+  const _PostMetaInfoCard({
+    required this.post,
+    this.onAddToCalendar,
+  });
 
   final FeedPost post;
+  final VoidCallback? onAddToCalendar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -558,9 +604,9 @@ class _PostMetaInfoCard extends ConsumerWidget {
     if (post.postType == PostType.event && post.eventStartAt != null) {
       rows.add((
         icon: Icons.calendar_month_outlined,
-        label: 'Etkinlik Zamanı',
+        label: 'Etkinlik Zamanı (Takvime eklemek için dokun)',
         value: DateFormatters.formatFullDateTime(post.eventStartAt!),
-        onTap: null,
+        onTap: onAddToCalendar,
       ));
       if (post.eventLocationName != null) {
         rows.add((
