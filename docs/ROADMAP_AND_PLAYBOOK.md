@@ -104,9 +104,13 @@ Bu doküman, **Locale** projesinde bugüne kadar **neyi nasıl yaptığımızı*
   - **`official_ssr` (Dalga 2):** Tek ortak kart ayrıştırıcısı ile Büyükşehir, İl/İlçe belediyeleri, üniversiteler (İTÜ, YTÜ, Hacettepe, Gazi, DEÜ, Akdeniz, Selçuk, OMÜ, KTÜ, Fırat, ÇOMÜ, Bilkent) ve kültür kurumları (Salt, Akbank Sanat, İş Sanat, Pera Müzesi, Borusan Sanat, Borusan Contemporary, CerModern, Erimtan, CSO Ada, Arkas Sanat, AASSM, Antalya Kültür Sanat, OMM, Adana Şehir Tiyatrosu, Eskişehir Senfoni, Denizli E-Bilet, Radar İstanbul, Kadıköy, Arnavutköy, Tuzla, Karşıyaka, Muratpaşa, Seyhan, Çukurova, Yıldırım, Osmangazi, Kayapınar, Tuşba, İpekyolu, Yeşilyurt, Göreme, Bodrum, Datça vb.) — `default_price_type` ile belediye ücretsiz / biletli kurum ayrımı korunur.
   - **`official_gsb` (Dalga 3):** Tek ortak adaptörle 81 il `{il}.gsb.gov.tr/duyurular`; yalnızca gelecek/devam eden spor-gençlik etkinlikleri `official_sports` (`spor_salonu`) olarak eklenir ve **`Spor / Doğa`** kategori filtresiyle eşleşir.
   - **`official_tsf` (Dalga 4):** Tek ortak adaptörle 81 il Türkiye Satranç Federasyonu (`https://{il}.tsf.org.tr/?format=feed&type=rss` + RSS kapalı illerde Joomla HTML SSR yedeği + ulusal `https://www.tsf.org.tr/takvim` şehir eşleştirme); antrenör/hakem kursları, geçmiş haberler ve başka il duyuruları elenerek tüm yaklaşan satranç turnuvaları **`Spor / Doğa`** (`official_sports`) kategorisine aktarılır.
-- **Enjoyvent 35 Sayfa Desteği + 90 Gün Erken Çıkış (`scripts/sync_events.py`):** Büyük şehirlerdeki (`İstanbul`, `Ankara`, `İzmir`, `Antalya`) 150 etkinlik kesintisi kaldırıldı (`max_pages=35`, 90 gün kronolojik erken çıkış).
+- **81 İl Çoklu Bilet Kaynakları (`scripts/sync_events.py`):**
+  - **`enjoyvent`:** 35 sayfa + 90 gün kronolojik erken çıkış (büyük şehir kesintisi giderildi).
+  - **`mobilet`:** `POST https://api-v2.mobilet.com/event/searchEvent` tek geçişli önbellekli 81 il adaptörü (doğrudan `mobilet.com` bilet linki + yüksek çözünürlüklü JPEG afişler).
+  - **`biletix`:** `https://www.biletix.com/solr/tr/select/` tek geçişli önbellekli 81 il adaptörü (`type:event`, `status:s01_onsale`, çoklu seans tekilleştirme, `SPORT` → `Spor / Doğa`, `.avif` koruması ve doğrudan `biletix.com` bilet linki).
+- **Mağaza Görselleri:** Google Play `1024×500` feature graphic (`assets/store/google_play_banner_crimson_1024x500.png`) ve 1080p Türkçe tanıtım videosu (`locale-tanitim-v2-1080p.mp4`) onaylandı.
 - **Uzun Süreli Sergi Bitiş Tarihi & Ücretsiz Tespiti:** `parse_turkish_date_range` (`2/3 Ocak 2027` dahil) ve `is_event_active_in_window` ile çok günlü sergiler ve turnuvalar bitiş gününe kadar yayında kalır (`meta.event_end_at` + `expires_at`); `Enjoyvent` ve `Etkinlik.io` üzerinde de `"ücretsiz"` / `"halka açık"` tespiti iyileştirildi.
-- **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB/TSF etkinlikleri filtrelenebilir hale getirildi.
+- **Etkinlik Kategorisi (`Spor / Doğa`):** `EventTopicFilter.sports` eklenerek spor/doğa/maraton/GSB/TSF/Biletix-SPORT/Mobilet-Spor etkinlikleri filtrelenebilir hale getirildi.
 
 ---
 

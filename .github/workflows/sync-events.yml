@@ -11,9 +11,9 @@ on:
         required: false
         default: "all-active"
       sources:
-        description: "Kaynaklar (virgülle: major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,etkinlikio)"
+        description: "Kaynaklar (virgülle: major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio)"
         required: false
-        default: "major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,etkinlikio"
+        default: "major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio"
       dry_run:
         description: "Veritabanına yazmadan yalnızca test et"
         type: boolean
@@ -52,7 +52,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           CITY="${{ github.event.inputs.city || 'all-active' }}"
-          SOURCES="${{ github.event.inputs.sources || 'major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,etkinlikio' }}"
+          SOURCES="${{ github.event.inputs.sources || 'major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio' }}"
           EXTRA_FLAGS=""
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             EXTRA_FLAGS="--dry-run"

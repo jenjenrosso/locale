@@ -7,12 +7,15 @@ Desteklenen 81 il kaynakları (öncelik sırası):
   2. official_api — Büyükşehir & ilçe yapısal API / ICS / Next.js / WP-JSON kaynakları
   3. official_ssr — Büyükşehir, il ve büyük ilçe SSR etkinlik takvimleri
   4. official_gsb — 81 il Gençlik ve Spor İl Müdürlüğü `/duyurular` şablonu
-  5. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
-  6. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
+  5. official_tsf — 81 il Türkiye Satranç Federasyonu (TSF) RSS/SSR + ulusal takvim
+  6. enjoyvent    — Enjoyvent Public API (JSON, anahtarsız, 81 il)
+  7. mobilet      — Mobilet Public Search API (JSON, anahtarsız, 81 il)
+  8. biletix      — Biletix Public Solr API (JSON, anahtarsız, 81 il)
+  9. etkinlikio   — Etkinlik.io RSS (XML, anahtarsız, 81 il)
 
 Kullanım:
   python scripts/sync_events.py --dry-run --output /tmp/events.json
-  python scripts/sync_events.py --city all-active --sources major_events,official_api,official_ssr,official_gsb,enjoyvent,etkinlikio
+  python scripts/sync_events.py --city all-active --sources major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio
 """
 
 from __future__ import annotations
@@ -52,8 +55,11 @@ SOURCE_PRIORITY = {
     "official_api": 2,
     "official_ssr": 3,
     "official_gsb": 4,
-    "enjoyvent": 5,
-    "etkinlikio": 6,
+    "official_tsf": 5,
+    "enjoyvent": 6,
+    "mobilet": 7,
+    "biletix": 8,
+    "etkinlikio": 9,
 }
 
 TR_MONTHS = {
@@ -756,6 +762,464 @@ def fetch_major_events(
 
 
 # ---------------------------------------------------------------------------
+# 81 İl Biletix Public Solr & Mobilet Public Search API Adaptörleri
+# ---------------------------------------------------------------------------
+
+_TR_CITY_ALIASES = {
+    "icel": "mersin",
+    "afyon": "afyonkarahisar",
+    "izmit": "kocaeli",
+    "adapazari": "sakarya",
+    "antakya": "hatay",
+    "urfa": "sanliurfa",
+    "antep": "gaziantep",
+    "maras": "kahramanmaras",
+    "kmaras": "kahramanmaras",
+}
+
+_BILETIX_JUNK_PATTERNS = (
+    "test ",
+    " test",
+    "webbox",
+    "deneme",
+    "sepet kampanyas",
+    "profil type",
+)
+
+_SPORT_TITLE_RE = re.compile(
+    r"(?<![a-zçğıöşü])(?:"
+    r"yoga|pilates|maraton|koşu|kosu|bisiklet\s+turu|su\s+bisikleti|"
+    r"turnuva|basketbol|voleybol|futbol|tenis|yüzme|yuzme|"
+    r"balon\s+turu|yamaç\s+paraşüt|yamac\s+parasut|kano|fight\s+night"
+    r")(?![a-zçğıöşü])",
+    re.I,
+)
+
+_BILETIX_CATEGORY_LABELS = {
+    "MUSIC": "Müzik / Konser",
+    "ART": "Sahne / Sanat",
+    "SPORT": "Spor / Aktivite",
+    "FAMILY": "Aile / Çocuk",
+    "OTHER": "Atölye / Etkinlik",
+}
+
+_BILETIX_DOCS_CACHE: dict[str, list[dict[str, Any]]] = {}
+_MOBILET_HITS_CACHE: dict[str, list[dict[str, Any]]] = {}
+
+
+def _first_str(val: Any) -> str:
+    if isinstance(val, list):
+        return clean_whitespace(str(val[0])) if val else ""
+    return clean_whitespace(str(val or ""))
+
+
+def _city_matches_target(raw_city: str, city_cfg: dict[str, Any]) -> bool:
+    norm_raw = normalize_tr_key(raw_city)
+    if not norm_raw:
+        return False
+    norm_raw = _TR_CITY_ALIASES.get(norm_raw, norm_raw)
+    target = normalize_tr_key(city_cfg["name"])
+    return norm_raw == target
+
+
+def parse_biletix_docs(
+    docs: list[dict[str, Any]],
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Biletix Public Solr (`type:event`, `status:s01_onsale`) belgelerini seçili il
+    için `SyncedEvent` listesine dönüştürür. Aynı mekân + başlık altındaki çoklu
+    seansları en yakın yaklaşan tarihe indirger.
+    """
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        raw_city = _first_str(doc.get("city"))
+        if not _city_matches_target(raw_city, city_cfg):
+            continue
+
+        title = clamp_title(_first_str(doc.get("name")))
+        if len(title) < 3:
+            continue
+        t_low = title.lower()
+        if t_low in {"test", "deneme"} or any(p in t_low for p in _BILETIX_JUNK_PATTERNS):
+            continue
+
+        venue = _first_str(doc.get("venue")) or city_cfg["name"]
+        if normalize_tr_key(venue) in {"online", "online etkinlik", "cevrimici"}:
+            continue
+
+        start_dt = _parse_iso_dt_tr(_first_str(doc.get("start")))
+        if not start_dt or not is_within_sync_window(start_dt, now_utc=now):
+            continue
+        end_dt = _parse_iso_dt_tr(_first_str(doc.get("end")))
+        ev_id = _first_str(doc.get("id"))
+        if not ev_id:
+            continue
+
+        key = (normalize_tr_key(title), normalize_tr_key(venue))
+        existing = grouped.get(key)
+        if existing is None:
+            grouped[key] = {
+                "doc": doc,
+                "title": title,
+                "venue": venue,
+                "start_dt": start_dt,
+                "end_dt": end_dt,
+                "ev_id": ev_id,
+                "count": 1,
+            }
+        else:
+            existing["count"] += 1
+            if start_dt < existing["start_dt"]:
+                existing["doc"] = doc
+                existing["start_dt"] = start_dt
+                existing["end_dt"] = end_dt
+                existing["ev_id"] = ev_id
+
+    results: list[SyncedEvent] = []
+    for entry in grouped.values():
+        doc = entry["doc"]
+        title = entry["title"]
+        venue = entry["venue"]
+        start_dt: dt.datetime = entry["start_dt"]
+        end_dt: dt.datetime | None = entry["end_dt"]
+        ev_id = entry["ev_id"]
+        count = entry["count"]
+
+        cat = _first_str(doc.get("category")).upper()
+        cat_label = _BILETIX_CATEGORY_LABELS.get(cat, "Etkinlik")
+        t_low = title.lower()
+        is_sport = cat == "SPORT" or bool(_SPORT_TITLE_RE.search(title))
+        business_key = "official_sports" if is_sport else "tickets"
+
+        expires_dt = start_dt + dt.timedelta(hours=4)
+        if end_dt and end_dt > expires_dt:
+            max_exp = now + dt.timedelta(days=89, hours=23)
+            expires_dt = min(end_dt, max_exp)
+
+        ev_url = f"https://www.biletix.com/etkinlik/{ev_id}/TURKIYE/tr"
+        raw_img = _first_str(doc.get("image_url"))
+        img_candidate = (
+            raw_img
+            if raw_img.startswith(("http://", "https://"))
+            else (
+                f"https://www.biletix.com/static/images/live/event/eventimages/{raw_img}"
+                if raw_img
+                else None
+            )
+        )
+        img_url = sanitize_image_url(img_candidate)
+
+        raw_desc = _first_str(doc.get("description"))
+        if raw_desc and "<" in raw_desc:
+            raw_desc = clean_whitespace(BeautifulSoup(raw_desc, "html.parser").get_text(" "))
+        session_note = f" ({count} seans — diğer tarihler Biletix'te.)" if count > 1 else ""
+        desc_body = (
+            f"Kategori: {cat_label}. {raw_desc[:500] if raw_desc else f'{title} — {venue}.'}{session_note}"
+        )
+
+        district = resolve_district(city_cfg, venue, title)
+        is_free = "ücretsiz" in t_low or "ucretsiz" in t_low
+        results.append(
+            SyncedEvent(
+                source="biletix",
+                business_key=business_key,
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(desc_body, "Biletix", ev_url),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=ev_url,
+                source_label="Biletix",
+                price_type="free" if is_free else "paid",
+                price_text="Ücretsiz" if is_free else "Bilet bilgisi Biletix'te",
+                location_name=venue,
+                location_maps_url=build_maps_url(venue, city_cfg["name"]),
+                image_url=img_url,
+                ticket_url=ev_url,
+            )
+        )
+
+    return results
+
+
+def fetch_biletix(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Biletix Public Solr üzerinden tüm Türkiye'nin gelecek 90 günlük aktif
+    etkinliklerini süreç başına yalnızca bir kez (3 sayfada) indirip önbellekler.
+    """
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    cache_key = "all_tr"
+    if cache_key not in _BILETIX_DOCS_CACHE:
+        start_iso = (now - dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        end_iso = (now + dt.timedelta(days=89, hours=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        all_docs: list[dict[str, Any]] = []
+        s = requests.Session()
+        s.headers.update(
+            {
+                "User-Agent": (
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "tr-TR,tr;q=0.9",
+            }
+        )
+        try:
+            page_size = 1000
+            for page_idx in range(4):
+                resp = http_get_with_retry(
+                    s,
+                    "https://www.biletix.com/solr/tr/select/",
+                    params={
+                        "q": "*:*",
+                        "fq": [
+                            "type:event",
+                            "status:s01_onsale",
+                            f"start:[{start_iso} TO {end_iso}]",
+                        ],
+                        "rows": page_size,
+                        "start": page_idx * page_size,
+                        "sort": "start asc",
+                        "fl": "id,name,city,venue,category,subcategory,start,end,image_url,description",
+                        "wt": "json",
+                    },
+                    timeout=15,
+                )
+                payload = resp.json().get("response") or {}
+                docs = payload.get("docs") or []
+                all_docs.extend(docs)
+                num_found = int(payload.get("numFound") or 0)
+                if len(all_docs) >= num_found or len(docs) < page_size:
+                    break
+        finally:
+            s.close()
+        _BILETIX_DOCS_CACHE[cache_key] = all_docs
+
+    return parse_biletix_docs(_BILETIX_DOCS_CACHE[cache_key], city_id, city_cfg, now_utc=now)
+
+
+def parse_mobilet_hits(
+    hits: list[dict[str, Any]],
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Mobilet Public Search API (`POST /event/searchEvent`) kayıtlarını seçili il
+    için `SyncedEvent` listesine dönüştürür.
+    """
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    min_start = now - dt.timedelta(hours=6)
+    max_start = now + dt.timedelta(days=89, hours=20)
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    seen_ids: set[Any] = set()
+
+    for hit in hits:
+        if not isinstance(hit, dict):
+            continue
+        ev_id = hit.get("eventId")
+        if not ev_id or ev_id in seen_ids:
+            continue
+
+        tag = clean_whitespace(str(hit.get("eventTag") or "")).upper()
+        if tag in {"SOLDOUT", "CANCELLED", "POSTPONED", "PAST", "EXPIRED"}:
+            continue
+
+        loc_obj = hit.get("eventLocation") if isinstance(hit.get("eventLocation"), dict) else {}
+        city_obj = loc_obj.get("city") if isinstance(loc_obj.get("city"), dict) else {}
+        raw_city = clean_whitespace(str(city_obj.get("cityName") or ""))
+        if not _city_matches_target(raw_city, city_cfg):
+            continue
+
+        title = clamp_title(str(hit.get("eventName") or ""))
+        if len(title) < 3:
+            continue
+
+        # En yakın geçerli seans tarihini seç (çoklu seans / uzun sergi desteği)
+        candidate_dates: list[dt.datetime] = []
+        for ed in hit.get("eventDates") or []:
+            if isinstance(ed, dict):
+                d_dt = _parse_iso_dt_tr(ed.get("eventStartDate"))
+                if d_dt and min_start <= d_dt <= max_start:
+                    candidate_dates.append(d_dt)
+        candidate_dates.sort()
+
+        start_dt: dt.datetime | None = candidate_dates[0] if candidate_dates else None
+        end_dt: dt.datetime | None = None
+        end_ts = hit.get("eventEndDateTimestamp")
+        if isinstance(end_ts, (int, float)) and end_ts > 0:
+            end_dt = dt.datetime.fromtimestamp(end_ts, tz=UTC_TZ)
+
+        if start_dt is None:
+            start_ts = hit.get("eventStartDateTimestamp")
+            if isinstance(start_ts, (int, float)) and start_ts > 0:
+                start_dt = dt.datetime.fromtimestamp(start_ts, tz=UTC_TZ)
+            else:
+                start_dt = _parse_iso_dt_tr(hit.get("eventDate"))
+
+        if start_dt is None:
+            continue
+        # Devam eden çok günlü sergi (start geçmişte ama end gelecekte) ise aktif tut
+        if start_dt < min_start:
+            if end_dt and end_dt > now + dt.timedelta(hours=1):
+                start_dt = now
+            else:
+                continue
+        if start_dt > max_start:
+            continue
+
+        seen_ids.add(ev_id)
+        venue = clean_whitespace(str(loc_obj.get("locationName") or "")) or city_cfg["name"]
+        key = (normalize_tr_key(title), normalize_tr_key(venue))
+        existing = grouped.get(key)
+        sess_add = max(1, len(candidate_dates))
+        if existing is None:
+            grouped[key] = {
+                "hit": hit,
+                "ev_id": ev_id,
+                "title": title,
+                "venue": venue,
+                "start_dt": start_dt,
+                "end_dt": end_dt,
+                "tag": tag,
+                "sessions": sess_add,
+            }
+        else:
+            existing["sessions"] += sess_add
+            if start_dt < existing["start_dt"]:
+                existing["hit"] = hit
+                existing["ev_id"] = ev_id
+                existing["start_dt"] = start_dt
+                existing["end_dt"] = end_dt
+                existing["tag"] = tag
+
+    results: list[SyncedEvent] = []
+    for entry in grouped.values():
+        hit = entry["hit"]
+        ev_id = entry["ev_id"]
+        title = entry["title"]
+        venue = entry["venue"]
+        start_dt = entry["start_dt"]
+        end_dt = entry["end_dt"]
+        tag = entry["tag"]
+        sessions = entry["sessions"]
+
+        expires_dt = start_dt + dt.timedelta(hours=4)
+        if end_dt and end_dt > expires_dt:
+            expires_dt = min(end_dt, max_start)
+
+        is_parent = bool(hit.get("isParent"))
+        ev_url = (
+            f"https://mobilet.com/tr/parent-event-detail/{ev_id}/"
+            if is_parent
+            else f"https://mobilet.com/tr/event/{ev_id}/"
+        )
+
+        type_obj = hit.get("eventType") if isinstance(hit.get("eventType"), dict) else {}
+        type_name = clean_whitespace(str(type_obj.get("eventTypeName") or ""))
+        t_low = title.lower()
+        is_sport = normalize_tr_key(type_name) == "spor" or bool(_SPORT_TITLE_RE.search(title))
+        business_key = "official_sports" if is_sport else "tickets"
+
+        img_obj = hit.get("eventHorizontalImage") if isinstance(hit.get("eventHorizontalImage"), dict) else {}
+        img_url = sanitize_image_url(img_obj.get("url"))
+
+        is_free = tag == "FREE" or "ücretsiz" in t_low or "ucretsiz" in t_low
+        cat_prefix = f"Kategori: {type_name}. " if type_name else ""
+        sess_note = f" ({sessions} seans — diğer tarihler Mobilet'te.)" if sessions > 1 else ""
+        desc_body = f"{cat_prefix}{title} — {venue}.{sess_note}"
+
+        district = resolve_district(city_cfg, venue, title)
+        results.append(
+            SyncedEvent(
+                source="mobilet",
+                business_key=business_key,
+                city_id=city_id,
+                district=district,
+                title=title,
+                description=build_attributed_description(desc_body, "Mobilet", ev_url),
+                event_start_at=start_dt,
+                expires_at=expires_dt,
+                source_url=ev_url,
+                source_label="Mobilet",
+                price_type="free" if is_free else "paid",
+                price_text="Ücretsiz" if is_free else "Bilet bilgisi Mobilet'te",
+                location_name=venue,
+                location_maps_url=build_maps_url(venue, city_cfg["name"]),
+                image_url=img_url,
+                ticket_url=ev_url,
+            )
+        )
+
+    return results
+
+
+def fetch_mobilet(
+    session: requests.Session,
+    city_id: str,
+    city_cfg: dict[str, Any],
+    *,
+    now_utc: dt.datetime | None = None,
+) -> list[SyncedEvent]:
+    """
+    Mobilet Public Search API üzerinden tüm Türkiye'nin aktif etkinliklerini
+    süreç başına yalnızca bir kez (~3 sayfada) indirip önbellekler.
+    """
+    now = now_utc or dt.datetime.now(UTC_TZ)
+    cache_key = "all_tr"
+    if cache_key not in _MOBILET_HITS_CACHE:
+        all_hits: list[dict[str, Any]] = []
+        s = requests.Session()
+        s.headers.update(
+            {
+                "User-Agent": (
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Accept": "application/json, text/plain, */*",
+                "Content-Type": "application/json",
+                "Origin": "https://mobilet.com",
+                "Referer": "https://mobilet.com/",
+            }
+        )
+        try:
+            limit = 100
+            for page_idx in range(10):
+                resp = s.post(
+                    "https://api-v2.mobilet.com/event/searchEvent",
+                    json={"search": "", "offset": page_idx * limit, "limit": limit},
+                    timeout=12,
+                )
+                resp.raise_for_status()
+                data = resp.json().get("data") or {}
+                hits = data.get("hits") or []
+                all_hits.extend(hits)
+                est_total = int(data.get("estimatedTotalHits") or 0)
+                if len(all_hits) >= est_total or len(hits) < limit:
+                    break
+        finally:
+            s.close()
+        _MOBILET_HITS_CACHE[cache_key] = all_hits
+
+    return parse_mobilet_hits(_MOBILET_HITS_CACHE[cache_key], city_id, city_cfg, now_utc=now)
+
+
+# ---------------------------------------------------------------------------
 # Kaynaklar Arası Tekilleştirme (Deduplication)
 # ---------------------------------------------------------------------------
 
@@ -1243,6 +1707,10 @@ def sync_single_city(
                     existing_source_urls=existing_url_set,
                     max_new_details=max_new_details,
                 )
+            elif src == "mobilet":
+                fetched = fetch_mobilet(session, city_id, city_cfg)
+            elif src == "biletix":
+                fetched = fetch_biletix(session, city_id, city_cfg)
             elif src == "etkinlikio":
                 fetched = fetch_etkinlikio(session, city_id, city_cfg)
             else:
@@ -1287,7 +1755,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--sources",
-        default="major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,etkinlikio",
+        default="major_events,official_api,official_ssr,official_gsb,official_tsf,enjoyvent,mobilet,biletix,etkinlikio",
         help="Virgülle ayrılmış 81 il kaynak listesi",
     )
     parser.add_argument("--dry-run", action="store_true", help="DB'ye yazmadan yalnızca önizle")

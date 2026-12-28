@@ -180,6 +180,90 @@ class SyncEventsUnitTests(unittest.TestCase):
         self.assertEqual(stats["cache_hits"], 1)
         self.assertEqual(budget[0], 5)
 
+    def test_biletix_and_mobilet_parsers(self) -> None:
+        all_cities = se.load_all_city_configs()
+        now = dt.datetime(2026, 12, 28, 0, 0, tzinfo=se.UTC_TZ)
+
+        # 1) Biletix: çoklu seans birleştirme, SPORT -> official_sports, AVIF eleme, test eleme
+        biletix_docs = [
+            {
+                "id": "5YGA1",
+                "name": ["Boğaz'da Yoga"],
+                "city": ["İstanbul"],
+                "venue": ["Sait Halim Paşa Yalısı"],
+                "category": "SPORT",
+                "start": "2027-01-06T06:00:00Z",
+                "end": "2027-01-06T08:00:00Z",
+                "image_url": "yaligrupimage.png",
+            },
+            {
+                "id": "5YGA2",
+                "name": ["Boğaz'da Yoga"],
+                "city": ["İstanbul"],
+                "venue": ["Sait Halim Paşa Yalısı"],
+                "category": "SPORT",
+                "start": "2027-01-13T06:00:00Z",
+                "image_url": "yaligrupimage.png",
+            },
+            {
+                "id": "5AVF1",
+                "name": ["Mozaik Lamba Atölyesi"],
+                "city": ["İstanbul"],
+                "venue": ["Legends Of Istanbul"],
+                "category": "OTHER",
+                "start": "2027-01-03T07:00:00Z",
+                "image_url": "mozaik.avif",
+            },
+            {
+                "id": "5TST1",
+                "name": ["TEST WEBBOX DENEME"],
+                "city": ["İstanbul"],
+                "venue": ["Test Mekan"],
+                "category": "MUSIC",
+                "start": "2027-01-05T18:00:00Z",
+            },
+        ]
+        bx_evs = se.parse_biletix_docs(biletix_docs, "istanbul", all_cities["istanbul"], now_utc=now)
+        self.assertEqual(len(bx_evs), 2)
+        yoga = next(e for e in bx_evs if "Yoga" in e.title)
+        self.assertEqual(yoga.business_key, "official_sports")
+        self.assertEqual(yoga.ticket_url, "https://www.biletix.com/etkinlik/5YGA1/TURKIYE/tr")
+        self.assertEqual(yoga.image_url, "https://www.biletix.com/static/images/live/event/eventimages/yaligrupimage.png")
+        self.assertIn("2 seans", yoga.description)
+        mozaik = next(e for e in bx_evs if "Mozaik" in e.title)
+        self.assertEqual(mozaik.business_key, "tickets")
+        self.assertIsNone(mozaik.image_url)  # .avif elenmeli
+
+        # 2) Mobilet: devam eden sergi + parent-event URL + SOLDOUT eleme
+        mobilet_hits = [
+            {
+                "eventId": 57110,
+                "eventName": "Sandland Antalya (Aralık)",
+                "eventTag": "ONSALE",
+                "isParent": False,
+                "eventStartDateTimestamp": int(dt.datetime(2026, 12, 1, 6, 0, tzinfo=se.UTC_TZ).timestamp()),
+                "eventEndDateTimestamp": int(dt.datetime(2027, 1, 15, 18, 0, tzinfo=se.UTC_TZ).timestamp()),
+                "eventHorizontalImage": {"url": "https://cdn.mobilet.com/cms-assets/uploads/sandland.jpeg"},
+                "eventLocation": {"locationName": "Sandland Antalya", "city": {"cityName": "Antalya"}},
+                "eventType": {"eventTypeName": "Sergi"},
+                "eventDates": [{"eventStartDate": "2026-12-29T06:00:00.000Z"}],
+            },
+            {
+                "eventId": 57999,
+                "eventName": "Tükenen Konser",
+                "eventTag": "SOLDOUT",
+                "isParent": True,
+                "eventLocation": {"locationName": "Antalya Arena", "city": {"cityName": "Antalya"}},
+                "eventType": {"eventTypeName": "Müzik"},
+                "eventDates": [{"eventStartDate": "2027-01-10T18:00:00.000Z"}],
+            },
+        ]
+        mb_evs = se.parse_mobilet_hits(mobilet_hits, "antalya", all_cities["antalya"], now_utc=now)
+        self.assertEqual(len(mb_evs), 1)
+        self.assertEqual(mb_evs[0].source, "mobilet")
+        self.assertEqual(mb_evs[0].ticket_url, "https://mobilet.com/tr/event/57110/")
+        self.assertEqual(mb_evs[0].image_url, "https://cdn.mobilet.com/cms-assets/uploads/sandland.jpeg")
+
 
 import dataclasses  # noqa: E402
 
