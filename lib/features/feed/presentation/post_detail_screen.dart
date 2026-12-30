@@ -23,6 +23,7 @@ import '../domain/feed_post.dart';
 import 'feed_providers.dart';
 import 'location_providers.dart';
 import 'widgets/report_post_sheet.dart';
+import 'widgets/story_share_sheet.dart';
 
 class PostDetailScreen extends ConsumerStatefulWidget {
   const PostDetailScreen({super.key, required this.postId});
@@ -79,6 +80,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 
   Future<void> _onShare(FeedPost post) async {
+    await showStoryShareSheet(
+      context: context,
+      post: post,
+      onStoryShared: () => _trackAction('share'),
+      onShareText: () => _shareAsText(post),
+    );
+  }
+
+  Future<void> _shareAsText(FeedPost post) async {
     _trackAction('share');
     final highlight = switch (post.postType) {
       PostType.event when post.eventStartAt != null =>

@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -158,6 +162,42 @@ abstract final class ExternalLauncher {
       ShareParams(
         text: buffer.toString(),
         subject: title,
+      ),
+    );
+  }
+
+  /// Üretilen PNG görselini (ör. 9:16 Hikaye kartı) sistem paylaşım menüsüyle
+  /// (Instagram Hikayeler, WhatsApp Durum vb.) paylaşır.
+  static Future<ShareResult> shareImageBytes({
+    required Uint8List bytes,
+    required String fileName,
+    String? subject,
+    String? text,
+  }) async {
+    if (kIsWeb) {
+      return SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              name: fileName,
+              mimeType: 'image/png',
+            ),
+          ],
+          subject: subject,
+          text: text,
+        ),
+      );
+    }
+    final dir = await getTemporaryDirectory();
+    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final file = File('${dir.path}/$safeName');
+    await file.writeAsBytes(bytes, flush: true);
+    return SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'image/png')],
+        subject: subject,
+        text: text,
       ),
     );
   }
