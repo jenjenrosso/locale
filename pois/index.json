@@ -1,9 +1,73 @@
 {
-  "generated_at": "2026-12-27T13:52:00.613173+00:00",
+  "generated_at": "2027-01-01T11:58:02.065776+00:00",
   "cities": {
+    "canakkale": {
+      "count": 665,
+      "bytes": 136440
+    },
+    "istanbul": {
+      "count": 2196,
+      "bytes": 466911
+    },
+    "ankara": {
+      "count": 2005,
+      "bytes": 420899
+    },
+    "izmir": {
+      "count": 1813,
+      "bytes": 380583
+    },
+    "bursa": {
+      "count": 1486,
+      "bytes": 310496
+    },
+    "antalya": {
+      "count": 1676,
+      "bytes": 345779
+    },
+    "eskisehir": {
+      "count": 802,
+      "bytes": 163818
+    },
+    "adana": {
+      "count": 1547,
+      "bytes": 325155
+    },
+    "konya": {
+      "count": 1227,
+      "bytes": 262528
+    },
     "gaziantep": {
-      "count": 528,
-      "bytes": 109185
+      "count": 529,
+      "bytes": 109389
+    },
+    "mersin": {
+      "count": 1550,
+      "bytes": 328690
+    },
+    "kocaeli": {
+      "count": 1532,
+      "bytes": 320977
+    },
+    "balikesir": {
+      "count": 1386,
+      "bytes": 292516
+    },
+    "mugla": {
+      "count": 1676,
+      "bytes": 346574
+    },
+    "aydin": {
+      "count": 1457,
+      "bytes": 302131
+    },
+    "tekirdag": {
+      "count": 1582,
+      "bytes": 336740
+    },
+    "edirne": {
+      "count": 1238,
+      "bytes": 259192
     },
     "samsun": {
       "count": 645,
@@ -13,9 +77,17 @@
       "count": 588,
       "bytes": 121642
     },
+    "kayseri": {
+      "count": 1249,
+      "bytes": 267355
+    },
     "adiyaman": {
       "count": 182,
       "bytes": 37950
+    },
+    "afyonkarahisar": {
+      "count": 312,
+      "bytes": 64705
     },
     "agri": {
       "count": 57,
@@ -29,6 +101,10 @@
       "count": 1071,
       "bytes": 268108
     },
+    "bilecik": {
+      "count": 340,
+      "bytes": 69765
+    },
     "bingol": {
       "count": 39,
       "bytes": 8337
@@ -38,12 +114,24 @@
       "bytes": 44127
     },
     "bolu": {
-      "count": 993,
-      "bytes": 208356
+      "count": 1007,
+      "bytes": 211310
+    },
+    "burdur": {
+      "count": 862,
+      "bytes": 178483
+    },
+    "cankiri": {
+      "count": 371,
+      "bytes": 77587
     },
     "corum": {
       "count": 288,
       "bytes": 58993
+    },
+    "denizli": {
+      "count": 750,
+      "bytes": 157189
     },
     "diyarbakir": {
       "count": 815,
@@ -55,7 +143,7 @@
     },
     "erzincan": {
       "count": 81,
-      "bytes": 17008
+      "bytes": 17009
     },
     "erzurum": {
       "count": 282,
@@ -73,25 +161,61 @@
       "count": 87,
       "bytes": 18264
     },
+    "hatay": {
+      "count": 329,
+      "bytes": 69381
+    },
+    "isparta": {
+      "count": 801,
+      "bytes": 165698
+    },
     "kars": {
       "count": 215,
-      "bytes": 45091
+      "bytes": 45092
     },
     "kastamonu": {
       "count": 272,
       "bytes": 56944
     },
+    "kirklareli": {
+      "count": 1012,
+      "bytes": 214800
+    },
+    "kirsehir": {
+      "count": 176,
+      "bytes": 36633
+    },
+    "kutahya": {
+      "count": 843,
+      "bytes": 172747
+    },
     "malatya": {
       "count": 849,
-      "bytes": 177541
+      "bytes": 177520
+    },
+    "manisa": {
+      "count": 1762,
+      "bytes": 368262
+    },
+    "kahramanmaras": {
+      "count": 872,
+      "bytes": 181497
     },
     "mardin": {
       "count": 1296,
-      "bytes": 271043
+      "bytes": 271041
     },
     "mus": {
       "count": 107,
       "bytes": 21954
+    },
+    "nevsehir": {
+      "count": 582,
+      "bytes": 122198
+    },
+    "nigde": {
+      "count": 106,
+      "bytes": 22057
     },
     "ordu": {
       "count": 450,
@@ -101,6 +225,10 @@
       "count": 278,
       "bytes": 61445
     },
+    "sakarya": {
+      "count": 1424,
+      "bytes": 297804
+    },
     "siirt": {
       "count": 103,
       "bytes": 21367
@@ -109,9 +237,13 @@
       "count": 63,
       "bytes": 13157
     },
+    "sivas": {
+      "count": 994,
+      "bytes": 210303
+    },
     "tokat": {
       "count": 992,
-      "bytes": 209659
+      "bytes": 209658
     },
     "tunceli": {
       "count": 159,
@@ -119,31 +251,51 @@
     },
     "sanliurfa": {
       "count": 442,
-      "bytes": 91612
+      "bytes": 91620
+    },
+    "usak": {
+      "count": 318,
+      "bytes": 68069
     },
     "van": {
       "count": 266,
-      "bytes": 54523
+      "bytes": 54522
+    },
+    "yozgat": {
+      "count": 185,
+      "bytes": 37928
     },
     "zonguldak": {
-      "count": 367,
-      "bytes": 78000
+      "count": 368,
+      "bytes": 78221
+    },
+    "aksaray": {
+      "count": 315,
+      "bytes": 64850
     },
     "bayburt": {
       "count": 16,
       "bytes": 3504
     },
+    "karaman": {
+      "count": 125,
+      "bytes": 25744
+    },
+    "kirikkale": {
+      "count": 767,
+      "bytes": 162520
+    },
     "batman": {
       "count": 909,
-      "bytes": 191847
+      "bytes": 191845
     },
     "sirnak": {
       "count": 387,
       "bytes": 78587
     },
     "bartin": {
-      "count": 198,
-      "bytes": 42193
+      "count": 199,
+      "bytes": 42414
     },
     "ardahan": {
       "count": 36,
@@ -151,7 +303,11 @@
     },
     "igdir": {
       "count": 1657,
-      "bytes": 355651
+      "bytes": 355652
+    },
+    "yalova": {
+      "count": 1682,
+      "bytes": 349880
     },
     "karabuk": {
       "count": 155,
@@ -161,9 +317,13 @@
       "count": 104,
       "bytes": 21504
     },
+    "osmaniye": {
+      "count": 310,
+      "bytes": 64410
+    },
     "duzce": {
-      "count": 792,
-      "bytes": 165925
+      "count": 806,
+      "bytes": 168878
     }
   }
 }
